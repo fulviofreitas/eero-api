@@ -4375,3 +4375,79 @@ class TestEeroClientAdminNetworkMerge:
         await client.get_networks()
 
         assert client._api.account.get_account.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_nested_networks_container_is_preserved(self, client):
+        """The nested {"count", "data"} container keeps its shape when admin networks are added."""
+        # Setting the preferred network first is the documented workaround for this shape.
+        client.set_preferred_network("111")
+        client._api.networks.get_networks = AsyncMock(
+            return_value={
+                "meta": {"code": 200},
+                "data": {"networks": {"count": 1, "data": [self.OWNED]}},
+            }
+        )
+        client._api.account.get_account = AsyncMock(
+            return_value=self.account_with(self.OWNED, self.ADMIN)
+        )
+
+        result = await client.get_networks()
+
+        assert result == {
+            "meta": {"code": 200},
+            "data": {"networks": {"count": 1, "data": [self.OWNED, self.ADMIN]}},
+        }
+        assert client._get_from_cache("networks") == result
+
+    @pytest.mark.asyncio
+    async def test_nested_networks_container_without_extras_is_unchanged(self, client):
+        """With no admin-only networks, a nested container comes back exactly as it was."""
+        client.set_preferred_network("111")
+        original = {
+            "meta": {"code": 200},
+            "data": {"networks": {"count": 1, "data": [self.OWNED]}},
+        }
+        client._api.networks.get_networks = AsyncMock(return_value=original)
+        client._api.account.get_account = AsyncMock(return_value=self.account_with(self.OWNED))
+
+        assert await client.get_networks() is original
+
+    @pytest.mark.asyncio
+    async def test_refresh_failure_drops_superseded_cache_entry(self, client):
+        """A refresh that cannot read /account drops the older cached list, so the next call retries."""
+        client._api.account.get_account = AsyncMock(
+            side_effect=[
+                self.account_with(self.OWNED),
+                EeroTimeoutException("Timed out"),
+                self.account_with(self.OWNED, self.ADMIN),
+            ]
+        )
+        first = await client.get_networks()
+        assert client._is_cache_valid("networks")
+        # Expire the cached /account response so the refresh has to read it again.
+        client._cache["account"]["timestamp"] = time.monotonic() - client._cache_timeout - 1
+
+        refreshed = await client.get_networks(refresh_cache=True)
+        assert not client._is_cache_valid("networks")
+        retried = await client.get_networks()
+
+        assert first["data"]["networks"] == refreshed["data"]["networks"] == [self.OWNED]
+        assert retried["data"]["networks"] == [self.OWNED, self.ADMIN]
+        assert client._api.account.get_account.await_count == 3
+        assert client._get_from_cache("networks") == retried
+
+    @pytest.mark.asyncio
+    async def test_refresh_failure_keeps_newer_concurrent_entry(self, client):
+        """A failed /account read does not drop a networks entry another call stored meanwhile."""
+        newer = {"meta": {"code": 200}, "data": {"networks": [self.OWNED, self.ADMIN]}}
+
+        async def store_newer_then_fail():
+            client._update_cache("networks", None, newer)
+            raise EeroTimeoutException("Timed out")
+
+        client._api.account.get_account = AsyncMock(side_effect=store_newer_then_fail)
+
+        await client.get_networks(refresh_cache=True)
+
+        assert client._is_cache_valid("networks")
+        assert client._get_from_cache("networks") == newer
