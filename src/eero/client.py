@@ -9,7 +9,7 @@ import copy
 import logging
 import re
 import time
-from typing import Any, Dict, List, Mapping, Optional, Union
+from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
 
 from aiohttp import ClientSession, ClientTimeout
 
@@ -617,6 +617,18 @@ class EeroClient:
             as the account having no networks. Only a successful fallback
             that finds no networks yields a cacheable empty result.
 
+            /networks lists only the networks the account owns. When it is
+            not empty, networks the account administers through eero
+            Multi-Admin (listed only on /account) are appended after the
+            owned networks, de-duplicated by network id. A fresh cached
+            /account response is reused rather than refetched, even when
+            ``refresh_cache`` is set. If /account cannot be read in this
+            path, the owned networks are returned but not cached, and any
+            older cached list is dropped, so the next call tries again.
+            When ``data.networks`` is the nested ``{"count": N, "data": [...]}``
+            container, admin networks are added to its inner list and the
+            container keeps its shape.
+
         Raises:
             EeroException: If the account fallback fails, e.g.
                 ``EeroAuthenticationException`` or ``EeroRateLimitException``.
@@ -627,6 +639,9 @@ class EeroClient:
                 return cached
 
         cache_epoch = self._cache_epoch
+        # The entry this read may supersede; _update_cache replaces the entry
+        # object, so identity tells whether another call stored a newer one.
+        superseded_entry = self._cache.get("networks")
         response = await self._api.networks.get_networks()
 
         # Check if response has networks
@@ -637,6 +652,7 @@ class EeroClient:
         elif isinstance(data, dict):
             networks = data.get("networks") or data.get("data") or []
 
+        cacheable = True
         # If /networks returns empty, fall back to /account endpoint
         if not networks:
             _LOGGER.debug("Networks endpoint returned empty, falling back to account endpoint")
@@ -648,8 +664,19 @@ class EeroClient:
                     "meta": response.get("meta", {}),
                     "data": {"networks": networks},
                 }
+        else:
+            # /networks lists only networks the account owns; networks it
+            # administers through eero Multi-Admin appear only on /account.
+            response, cacheable = await self._merge_admin_networks(response, networks)
 
-        self._update_cache("networks", None, response, epoch=cache_epoch)
+        if cacheable:
+            self._update_cache("networks", None, response, epoch=cache_epoch)
+        elif self._cache.get("networks") is superseded_entry:
+            # This read could not consult /account, so its result may be
+            # incomplete. Drop the older entry it was meant to replace (for
+            # example when refresh_cache was set) so the next call retries
+            # /account; an entry another call stored meanwhile is left alone.
+            self._cache["networks"] = {"data": None, "timestamp": 0}
 
         # Set preferred network ID if not already set
         if not self._preferred_network_id:
@@ -693,6 +720,72 @@ class EeroClient:
         if isinstance(networks_data, dict):
             networks_data = networks_data.get("data")
         return networks_data if isinstance(networks_data, list) else []
+
+    @staticmethod
+    def _network_key(network: Any) -> Optional[str]:
+        """Identify a network entry by its ``id``, or the last segment of its ``url``."""
+        if not isinstance(network, dict):
+            return None
+        net_id = network.get("id")
+        if net_id is None and isinstance(network.get("url"), str):
+            net_id = network["url"].rstrip("/").split("/")[-1] or None
+        return str(net_id) if net_id is not None else None
+
+    async def _merge_admin_networks(
+        self, response: Dict[str, Any], networks: Union[List[Any], Dict[str, Any]]
+    ) -> Tuple[Dict[str, Any], bool]:
+        """Append networks listed on ``/account`` but missing from ``/networks``.
+
+        ``/networks`` returns only the networks the account owns. Networks the
+        account was invited to as an admin are listed only on ``/account``, so
+        without this they never appear. The owned networks keep their place at
+        the front, which leaves auto-selection of the preferred network as it
+        was. A fresh cached ``/account`` response is reused to stay within the
+        rate limit. If ``/account`` cannot be read, the ``/networks`` result
+        is returned unchanged rather than failing a read that succeeded, and
+        is flagged as not cacheable because it may be missing networks.
+
+        Args:
+            response: Raw, non-empty ``/networks`` response.
+            networks: The network listing extracted from ``response``: a list,
+                or the nested ``{"count": N, "data": [...]}`` container.
+
+        Returns:
+            A ``(response, cacheable)`` tuple: ``response`` with any
+            admin-only networks appended to its list, and whether it is
+            complete enough to cache. A nested container keeps its shape.
+        """
+        # data["networks"] may be the nested {"count": N, "data": [...]}
+        # container (see wiki/Raw-Response-Format.md); merge into its list.
+        container = networks if isinstance(networks, dict) else None
+        owned = container.get("data") if container is not None else networks
+        if not isinstance(owned, list):
+            return response, True
+
+        try:
+            account_response = await self.get_account()
+        except EeroException as exc:
+            _LOGGER.debug("Could not read /account to find admin networks: %s", exc)
+            return response, False
+
+        seen = {key for key in map(self._network_key, owned) if key is not None}
+        extra = []
+        for network in self._networks_from_account(account_response):
+            key = self._network_key(network)
+            if key is None or key in seen:
+                continue
+            seen.add(key)
+            extra.append(network)
+        if not extra:
+            return response, True
+
+        merged = owned + extra
+        listing = {**container, "data": merged} if container is not None else merged
+        data = response.get("data")
+        if isinstance(data, dict):
+            list_key = "networks" if data.get("networks") else "data"
+            return {**response, "data": {**data, list_key: listing}}, True
+        return {**response, "data": listing}, True
 
     async def get_network(
         self, network_id: Optional[str] = None, refresh_cache: bool = False
