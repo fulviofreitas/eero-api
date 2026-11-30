@@ -126,6 +126,8 @@ This means the very first call you make against a multi-network account — even
 
 If `/networks` comes back empty, `get_networks()` consults `/account` for the network list. When that fallback read fails — `EeroAuthenticationException`, `EeroRateLimitException`, a timeout, a transport error, or an API error — the exception propagates and nothing is cached or auto-selected, because a failed read says nothing about whether the account has networks. Only a successful fallback that finds none yields an empty, cacheable result.
 
+`/networks` lists only the networks the account **owns**. Networks the account was invited to as an **admin** (eero Multi-Admin) appear only on `/account`, so when `/networks` is not empty `get_networks()` also reads `/account` and appends any networks missing from the owned list. Owned networks stay first, so auto-selection still picks the first owned network. A fresh cached `/account` response is reused rather than refetched. If that `/account` read fails, the error is logged at debug level and the owned networks are returned but not cached, so the next call tries again.
+
 ---
 
 ## ⚠️ Warning: `network_id` Is Never the First Positional Argument
