@@ -676,7 +676,10 @@ class EeroClient:
             # incomplete. Drop the older entry it was meant to replace (for
             # example when refresh_cache was set) so the next call retries
             # /account; an entry another call stored meanwhile is left alone.
-            self._cache["networks"] = {"data": None, "timestamp": 0}
+            # Remove the entry rather than zeroing its timestamp: freshness is
+            # measured against time.monotonic(), which on a recently booted
+            # host can still be within the cache timeout of 0.
+            self._cache.pop("networks", None)
 
         # Set preferred network ID if not already set
         if not self._preferred_network_id:
