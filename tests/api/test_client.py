@@ -11,12 +11,14 @@ import asyncio
 import inspect
 import logging
 import time
+from types import SimpleNamespace
 from typing import Any, Dict
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
 import pytest
 
+import eero.client as eero_client_module
 from eero.api import EeroAPI
 from eero.api.auth import AuthAPI
 from eero.api.schedule import WEEKDAYS, WEEKEND
@@ -4329,6 +4331,29 @@ class TestEeroClientAdminNetworkMerge:
         assert await client.get_networks() is original
         assert client.preferred_network_id == "111"
         assert not client._is_cache_valid("networks")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("refresh", [False, True], ids=["first-read", "refresh"])
+    async def test_account_failure_uncached_on_recently_booted_host(
+        self, client, monkeypatch, refresh
+    ):
+        """The partial list stays uncached even when the monotonic clock is near 0.
+
+        time.monotonic() tracks host uptime, so on a freshly booted CI runner it
+        can be below the cache timeout; an entry stamped 0 would then look fresh.
+        """
+        monkeypatch.setattr(eero_client_module, "time", SimpleNamespace(monotonic=lambda: 5.0))
+        if refresh:
+            client._api.account.get_account = AsyncMock(return_value=self.account_with(self.OWNED))
+            await client.get_networks()
+            assert client._is_cache_valid("networks")
+            client._cache.pop("account", None)
+        client._api.account.get_account = AsyncMock(side_effect=EeroTimeoutException("Timed out"))
+
+        await client.get_networks(refresh_cache=refresh)
+
+        assert not client._is_cache_valid("networks")
+        assert client._get_from_cache("networks") is None
 
     @pytest.mark.asyncio
     async def test_next_call_retries_after_account_failure(self, client):
