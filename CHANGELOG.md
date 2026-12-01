@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.4.2](https://github.com/fulviofreitas/eero-api/compare/v8.4.1...v8.4.2) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* drop the networks cache entry instead of zeroing its timestamp ([#208](https://github.com/fulviofreitas/eero-api/issues/208)) ([01001a5](https://github.com/fulviofreitas/eero-api/commit/01001a5df0f1e50df44d84894379dccb78228be9))
+* include admin networks from /account in get_networks() ([#207](https://github.com/fulviofreitas/eero-api/issues/207)) ([d3130dc](https://github.com/fulviofreitas/eero-api/commit/d3130dca112f9002e31bcc5527272680de836ae0)), closes [#199](https://github.com/fulviofreitas/eero-api/issues/199)
+
 ## [8.4.1](https://github.com/fulviofreitas/eero-api/compare/v8.4.0...v8.4.1) (2026-10-20)
 
 ### 🐛 Bug Fixes
