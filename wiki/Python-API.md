@@ -182,23 +182,25 @@ Read this before automating any write.
    `set_device_type`, `block_device` / `add_to_blacklist` and `unblock_device` /
    `remove_from_blacklist` (both via `BlacklistAPI`), `reboot_eero`, `set_led`,
    `set_led_brightness`, `run_speed_test`, `set_guest_network`, `set_guest_password`,
-   `clear_guest_password`. **Every other write logs it**, including the DNS writes (their
+   `clear_guest_password`, `create_burst_reporter` (live-verified 2026-10-20) and `set_sqm`
+   (live-verified 2026-12-01). **Every other write logs it**, including the DNS writes (their
    field paths are confirmed, but each one reboots the mesh, so the warning stays), the
    security toggles, `reboot_network`, the profile writes, the reservation and forward CRUD,
-   and `request_support`; `create_burst_reporter` was live-verified on 2026-10-20 and no longer
-   logs it. Absence of the warning is not a claim that
+   and `request_support`. Absence of the warning is not a claim that
    the write has been verified — the per-method status column in the
    [API Reference](API-Reference) is.
 3. **Settings-class writes may reboot the whole mesh.** A DNS write is confirmed to restart
    every eero and drop every client a few minutes after the 200. The SDK treats every other
    write to the network's `settings` link, and its settings-class siblings, as capable of the
-   same until proven otherwise: `set_sqm`, `set_dhcp`, `set_connection_mode`,
+   same until proven otherwise: `set_dhcp`, `set_connection_mode`,
    `set_nat_port_randomization`, `set_mlo_mode`, `set_wpa3_per_band`, `set_fast_transition`,
    `set_power_saving`, `set_subnets_config`, `delete_subnet`, `set_multistaticip`,
    `set_secondary_wan_config`, `set_device_secondary_wan_access`, and the security toggles.
    `apply_update` reboots every node by design; `node_action` with
    `POWER_CYCLE_ALL_PORTS_AND_REBOOT` reboots that eero. Password and guest-network writes
-   disconnect clients while they take effect.
+   disconnect clients while they take effect. `set_sqm` was live-verified on 2026-12-01 with no
+   node reboot observed (one network, not a guarantee); it still follows read-compare-skip,
+   since other settings-class writes have rebooted the mesh.
 4. **Therefore: read, compare, skip, never retry in a loop.** A 200 is "accepted", not
    "settled"; the effect lands minutes later. A reconciliation loop that writes unconditionally
    reboots the network every run, and a retry loop queues repeated reboots.
@@ -207,7 +209,7 @@ Read this before automating any write.
 # The pattern every settings-class write should follow
 current = (await client.get_network(network_id="<network-id>", refresh_cache=True))["data"]
 if current.get("sqm") is not True:
-    await client.set_sqm(True, network_id="<network-id>")   # logs one WARNING, then PUTs
+    await client.set_sqm(True, network_id="<network-id>")   # flat JSON PUT; no WARNING logged
 # Do not read back immediately expecting the new value to be settled.
 ```
 
@@ -590,12 +592,13 @@ await client.set_subnet_content_filters({"content_filters": {...}, "subnets": [.
 
 ## SQM / QoS
 
-SQM is one boolean on the network's `settings` link, written as the `sqm` query parameter with
-no body. There are no bandwidth or "auto" variants — the API declares none.
+SQM is one boolean on the network's `settings` link, written as a flat JSON body
+(`{"sqm": true}`) with no query parameter; live-verified on 2026-12-01. There are no
+bandwidth or "auto" variants — the API declares none.
 
 ```python
 sqm = await client.get_sqm_settings(network_id=None)     # the network envelope; look at data["sqm"]
-await client.set_sqm(True, network_id=None)              # settings-class: may reboot the mesh; read-compare-skip
+await client.set_sqm(True, network_id=None)              # live-verified; still read-compare-skip, never retry
 ```
 
 ---

@@ -120,6 +120,12 @@ _VERIFIED_WRITE_ALLOWLIST = {
     # per-device usage refreshed within 12 s (all zero before), and no node's
     # reboot marker moved in the following five minutes.
     ("BurstReportersAPI", "create_burst_reporter"),
+    # sqm.py: set_sqm was live-verified on 2026-12-01 (issue #173) by
+    # read-back of the network's `sqm` field: the flat JSON PUT
+    # {"sqm": true} flipped it and {"sqm": false} restored it, while the
+    # earlier query-parameter form returned 200 without applying; no node's
+    # reboot marker moved in the following six minutes (one network).
+    ("SqmAPI", "set_sqm"),
 }
 
 # Per-(method name, parameter name) placeholder overrides for parameters

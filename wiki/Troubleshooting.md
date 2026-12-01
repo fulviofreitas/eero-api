@@ -199,7 +199,7 @@ Some write endpoints return `200 OK` but don't persist the change server-side. T
 
 ### `set_device_priority` is gone
 
-`set_device_priority` was removed in v8.0.0 — the API never exposed device-level priority; the method returned `200 OK` and changed nothing (issue #111). Use [SQM](Deprecations) bandwidth controls instead. See [Deprecations](Deprecations).
+`set_device_priority` was removed in v8.0.0 — the API never exposed device-level priority; the method returned `200 OK` and changed nothing (issue #111). Use [SQM](Deprecations) (`set_sqm`, a single on/off toggle) instead. See [Deprecations](Deprecations).
 
 ---
 

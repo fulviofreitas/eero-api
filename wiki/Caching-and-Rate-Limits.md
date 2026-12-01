@@ -167,11 +167,14 @@ a failed write in a loop.
 **Settings-class writes may reboot the entire mesh.** The DNS write on `networks/{id}/settings`
 is confirmed to restart every eero and drop every client; the SDK treats every other write to
 that link and its settings-class siblings as capable of the same until proven otherwise —
-`set_sqm`, `set_dhcp`, `set_connection_mode`, `set_nat_port_randomization`, `set_mlo_mode`,
+`set_dhcp`, `set_connection_mode`, `set_nat_port_randomization`, `set_mlo_mode`,
 `set_wpa3_per_band`, `set_fast_transition`, `set_power_saving`, `set_subnets_config`,
 `delete_subnet`, `set_multistaticip`, `set_secondary_wan_config`,
 `set_device_secondary_wan_access`, plus the security toggles (`set_wpa3`, `set_band_steering`,
 `set_upnp`, `set_ipv6`, `configure_security`) that write the same `settings` link.
+`set_sqm` writes the same link but was live-verified on 2026-12-01 with no node reboot observed
+(one network, not a guarantee); it still follows read-compare-skip, since other
+settings-class writes have rebooted the mesh.
 `apply_update` reboots every node by design, and `node_action("POWER_CYCLE_ALL_PORTS_AND_REBOOT")`
 reboots that eero. The full statement of the discipline this implies, with a worked example, is
 in [Python API — Writes and safety](Python-API#writes-and-safety); the short version is *read,
