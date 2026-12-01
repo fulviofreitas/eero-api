@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.5.0](https://github.com/fulviofreitas/eero-api/compare/v8.4.4...v8.5.0) (2026-12-01)
+
+### ✨ Features
+
+* **dns-policies:** add profile content-filter read and setter ([#214](https://github.com/fulviofreitas/eero-api/issues/214)) ([ff0d296](https://github.com/fulviofreitas/eero-api/commit/ff0d296cb1de6ad66543cfeec0648dc371b7bba4)), closes [#174](https://github.com/fulviofreitas/eero-api/issues/174)
+
 ## [8.4.4](https://github.com/fulviofreitas/eero-api/compare/v8.4.3...v8.4.4) (2026-12-01)
 
 ### 🐛 Bug Fixes
