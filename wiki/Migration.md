@@ -461,7 +461,7 @@ ones (`set_led`, `set_led_brightness`, `set_guest_network`, `set_guest_password`
 | `run_diagnostics()` | Empty POST | JSON POST with whichever of `device=` / `symptom=` you supply (an empty object otherwise). Additive |
 | Thread writes | `SecurityAPI.set_thread` wrote a `thread` field the settings endpoint ignores | `set_thread_enabled(enabled)` (JSON `{"enabled": bool}`), `update_thread(*, thread_enable=, enable_credential_syncing=)`, `regenerate_thread_credentials()` (`""` POST) — all to the literal `networks/{id}/thread` path |
 | `get_backup_network` / `get_backup_status` / `set_backup_network` / `configure_backup_network` | Fields (`phone_number`) the API never declared | **Removed.** `get_backup_internet()`, `set_backup_internet(enabled)` (JSON `{"backup_internet_enabled": bool}`), `get_cellular_backup_usage()`, `get_cellular_backup_events()` |
-| `get_profile_schedule` / `set_profile_schedule(time_blocks)` | Wrote a `schedule` array onto the profile — not a profile field | **Removed.** Schedules are sub-resources: `get_schedules(profile_id)`, `create_schedule(profile_id, *, name, days, start, end, enabled=True)`, `update_schedule(schedule, *, ...)`, `delete_schedule(schedule)` (both take the pause's own path/URL or envelope), `clear_profile_schedule(profile_id)` (one DELETE per pause, returns a list of responses). `enable_bedtime` / `set_weekday_bedtime` / `set_weekend_bedtime` now create one pause each |
+| `get_profile_schedule` / `set_profile_schedule(time_blocks)` | Wrote a `schedule` array onto the profile — not a profile field | **Removed.** Schedules are sub-resources: `get_schedules(profile_id)` (read from the profile resource; the schedules collection GET returns 404), `create_schedule(profile_id, *, name, days, start, end, enabled=True)`, `update_schedule(schedule, *, ...)`, `delete_schedule(schedule)` (both take the pause's own path/URL or an element from `get_schedules`), `clear_profile_schedule(profile_id)` (one DELETE per pause, returns a list of responses). `enable_bedtime` / `set_weekday_bedtime` / `set_weekend_bedtime` now create one pause each |
 | `update_profile_content_filter` / `update_profile_block_list` / `get_blocked_applications` / `set_blocked_applications` | Wrote fields a profile does not have — silent no-ops | **Removed.** Use the DNS-policies family (below) |
 | `DevicesAPI.*(network_id, device_id, ...)` | Parameter named `device_id` | Parameter named `mac`; positional calls unaffected. `EeroClient` wrappers keep `device_id` |
 | `set_device_nickname` / `pause_device` | 2.3 JSON PUT (verified) | Unchanged — still the verified 2.3 write. New alongside it: `update_device_via_link(device_id, *, nickname=, paused=, profile=)` — a JSON PUT of those fields to the device's own URL on the default version, **unverified**; prefer the two verified methods for nickname/pause |
@@ -489,7 +489,7 @@ await client.set_guest_network(enabled=True, name="Guest")
 await client.set_guest_password("<new-password>")
 await client.block_device("<mac>")
 await client.unblock_device("<mac>")
-await client.create_schedule("<profile-id>", name="Bedtime", days=["monday"], start="22:00", end="06:00")
+await client.create_schedule("<profile-id>", name="Bedtime", days=["Monday"], start="22:00", end="06:00")
 await client.set_nightlight("<eero-id>", brightness_percentage=30, schedule={...})
 ```
 

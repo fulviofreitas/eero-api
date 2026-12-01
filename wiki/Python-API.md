@@ -355,33 +355,45 @@ await client.set_profile_devices(profile_id, device_urls=["/2.2/networks/<networ
 ## Schedules & Bedtime
 
 Scheduled pauses are sub-resources at `networks/{id}/profiles/{profile}/schedules`, not a field
-on the profile. Every write here is unverified and logs the warning.
+you write on the profile. Neither that collection nor a pause's own URL can be read (both return 404), so
+`get_schedules` reads the profile resource and returns its `schedule` list. Day names are
+capitalised (`Monday` … `Sunday`); any case is accepted and the SDK sends the capitalised form
+(lowercase is refused by the API with 400), and `ALL_DAYS` / `WEEKDAYS` / `WEEKEND` are
+capitalised. `create_schedule` and `delete_schedule` were live-verified on 2026-12-01 and log no
+warning (no node rebooted in that verification — one network, not a guarantee); `update_schedule`
+still logs the unverified-write warning, because a PUT carrying all five fields was not sent live.
+`create_schedule` and `update_schedule` return the full profile envelope, not the pause.
 
 ```python
-schedules = await client.get_schedules(profile_id, network_id=None)          # data is a list of pauses
+schedules = await client.get_schedules(profile_id, network_id=None)          # data is the profile's schedule list: url, name, enabled, days, start, end (no id)
 created = await client.create_schedule(
-    profile_id, name="Bedtime", days=["monday", "tuesday"], start="21:00", end="07:00", enabled=True, network_id=None
+    profile_id, name="Bedtime", days=["Monday", "Tuesday"], start="21:00", end="07:00", enabled=True, network_id=None
 )
 
 # update / delete address the pause by its own url (or its envelope) — no network_id needed
-pause = created["data"]
+# (create and update return the profile envelope, so take the pause from get_schedules)
+pause = (await client.get_schedules(profile_id, network_id=None))["data"][0]
 await client.update_schedule(pause, enabled=False)
-await client.update_schedule(pause["url"], start="22:00")
+await client.update_schedule(pause["url"], start="22:00")   # other fields are kept
 await client.delete_schedule(pause)
 
 responses = await client.clear_profile_schedule(profile_id, network_id=None)  # one DELETE per pause; returns a list
 
 # Convenience: one pause each, built on create_schedule
-await client.enable_bedtime(profile_id, "21:00", "07:00", days=["monday"], network_id=None)
+await client.enable_bedtime(profile_id, "21:00", "07:00", days=["Monday"], network_id=None)
 await client.set_weekday_bedtime(profile_id, "21:00", "07:00", network_id=None)   # Monday-Friday
 await client.set_weekend_bedtime(profile_id, "22:00", "08:00", network_id=None)   # Saturday-Sunday
 ```
 
 `set_weekday_bedtime` and `set_weekend_bedtime` each **create** a new schedule; they never update
-an existing one, so calling them twice leaves two pauses. How the API treats a partial update of
-an existing schedule is unverified (#172). To change an existing bedtime, read `get_schedules`
-and delete and recreate the pause rather than relying on `update_schedule` leaving omitted
-fields alone.
+an existing one, so calling them twice leaves two pauses. To change an existing bedtime, use
+`update_schedule` with the pause's `url`: the API's PUT is a full replace (`start` and `end` are
+required, and an omitted `enabled` re-enables a disabled pause), so the SDK reads the profile,
+merges the fields you pass over the pause's current `name`, `days`, `start`, `end` and `enabled`,
+and sends all five. This is not atomic: a concurrent edit made between the read and the write is
+overwritten, and `update_schedule` is still an uncharacterised write (it logs a warning). Only a
+pause's own URL is accepted by `update_schedule` / `delete_schedule`: the profile envelope that
+`create_schedule` returns is refused. The schedule writes invalidate the owning profile's cache.
 
 ---
 

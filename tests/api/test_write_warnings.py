@@ -126,6 +126,24 @@ _VERIFIED_WRITE_ALLOWLIST = {
     # earlier query-parameter form returned 200 without applying; no node's
     # reboot marker moved in the following six minutes (one network).
     ("SqmAPI", "set_sqm"),
+    # schedule.py: create_schedule and delete_schedule were live-verified on
+    # 2026-12-01 (issue #172) on a throwaway profile: a POST with capitalised
+    # days and `enabled: false` created a disabled pause and a DELETE of its
+    # own URL removed it, both confirmed by read-back of the profile's
+    # `schedule` array; no node's reboot marker moved in the following six
+    # minutes (one network).
+    ("ScheduleAPI", "create_schedule"),
+    ("ScheduleAPI", "delete_schedule"),
+    # schedule.py: enable_bedtime, set_weekday_bedtime and set_weekend_bedtime
+    # delegate to create_schedule -- allowlisted above -- so they never emit
+    # the warning either.
+    ("ScheduleAPI", "enable_bedtime"),
+    ("ScheduleAPI", "set_weekday_bedtime"),
+    ("ScheduleAPI", "set_weekend_bedtime"),
+    # schedule.py: clear_profile_schedule reads the profile and delegates
+    # each removal to delete_schedule -- allowlisted above -- so it never
+    # emits the warning either.
+    ("ScheduleAPI", "clear_profile_schedule"),
 }
 
 # Per-(method name, parameter name) placeholder overrides for parameters
@@ -171,19 +189,35 @@ _FORCE_INCLUDE_OPTIONAL = {
     },
     "respond_to_invite": {"invite_id": "placeholder-id"},
     "set_power_saving": {"enable": True},
-    "update_schedule": {"enabled": True},  # PowerSavingAPI.update_schedule
+    # Keyed by qualified name: both classes define `update_schedule`.
+    "PowerSavingAPI.update_schedule": {"enabled": True},
+    "ScheduleAPI.update_schedule": {"enabled": True},
     "update_thread": {"thread_enable": True},
     "update_device_via_link": {"nickname": "New Name"},
     "set_wpa3_per_band": {"band_2_4_ghz": "WPA3"},
 }
 
-# Per-method override of the mocked GET response, for methods that read
+# Per-method (qualified `Class.method` name) override of the mocked GET response, for methods that read
 # before they write (so the read must return enough shape to reach the
 # write, e.g. a non-empty collection to iterate).
 _GET_RESPONSE_OVERRIDES = {
-    "clear_profile_schedule": {
+    # ScheduleAPI.update_schedule reads the owning profile and merges over the
+    # matching element of its `schedule` array before writing.
+    "ScheduleAPI.update_schedule": {
         "meta": {"code": 200},
-        "data": [{"url": "/2.2/networks/net/profiles/p1/schedules/s1"}],
+        "data": {
+            "url": "/2.2/networks/net/profiles/p1",
+            "schedule": [
+                {
+                    "url": "/2.2/networks/net/profiles/p1/schedules/s1",
+                    "name": "Bedtime",
+                    "enabled": False,
+                    "days": ["Monday"],
+                    "start": "21:00",
+                    "end": "07:00",
+                }
+            ],
+        },
     },
 }
 
@@ -263,7 +297,10 @@ def _build_call_kwargs(method) -> Dict[str, Any]:
             continue  # optional: omit, let the method apply its own default
         kwargs[name] = _placeholder_for(method.__name__, name, param.annotation)
 
-    for name, value in _FORCE_INCLUDE_OPTIONAL.get(method.__name__, {}).items():
+    forced = _FORCE_INCLUDE_OPTIONAL.get(
+        method.__qualname__, _FORCE_INCLUDE_OPTIONAL.get(method.__name__, {})
+    )
+    for name, value in forced.items():
         kwargs[name] = value
 
     return kwargs
@@ -312,9 +349,10 @@ class TestEveryWriteWarnsOrIsAllowlisted:
         method = getattr(instance, method_name)
         kwargs = _build_call_kwargs(getattr(cls, method_name))
 
-        if method_name in _GET_RESPONSE_OVERRIDES:
+        qualname = f"{cls.__name__}.{method_name}"
+        if qualname in _GET_RESPONSE_OVERRIDES:
             _mocked_transport.setattr(
-                BaseAPI, "get", AsyncMock(return_value=_GET_RESPONSE_OVERRIDES[method_name])
+                BaseAPI, "get", AsyncMock(return_value=_GET_RESPONSE_OVERRIDES[qualname])
             )
 
         with caplog.at_level(logging.WARNING):

@@ -305,9 +305,10 @@ Which envelope a method expects for `parent=` is stated in its docstring and in 
 methods want the eero's own envelope; `get_device` / `update_device_via_link` want the device's
 envelope; `get_profiles` / `create_profile` want the network envelope; the single-profile
 methods (`get_profile`, `pause_profile`, `rename_profile`, `get_profile_devices`,
-`set_profile_devices`, `get_schedules`, `create_schedule`) want the profile's own; `update_forward` / `update_reservation` /
-`update_schedule` / `delete_schedule` accept the resource's envelope *as the resource argument
-itself*. A few methods accept `parent=` purely for signature consistency and ignore it
+`set_profile_devices`, `get_schedules`, `create_schedule`) want the profile's own; `update_forward` / `update_reservation`
+accept the resource's envelope *as the resource argument itself*; `update_schedule` /
+`delete_schedule` accept the schedule's path/URL or an element from `get_schedules` (there is no
+readable pause envelope). A few methods accept `parent=` purely for signature consistency and ignore it
 (`BackupAPI`, the Thread writes) — their docstrings say so.
 
 **`EeroClient` does this for you.** When a fresh cached envelope exists — the network from
