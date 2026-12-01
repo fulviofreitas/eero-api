@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.4.4](https://github.com/fulviofreitas/eero-api/compare/v8.4.3...v8.4.4) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* **schedule:** read via profile, capitalise days, merge updates ([#213](https://github.com/fulviofreitas/eero-api/issues/213)) ([800ba18](https://github.com/fulviofreitas/eero-api/commit/800ba185e5ab019a51bf73c43d9dc96b0b3026e2)), closes [#172](https://github.com/fulviofreitas/eero-api/issues/172)
+
 ## [8.4.3](https://github.com/fulviofreitas/eero-api/compare/v8.4.2...v8.4.3) (2026-12-01)
 
 ### 🐛 Bug Fixes
