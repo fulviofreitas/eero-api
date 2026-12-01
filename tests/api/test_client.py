@@ -2927,6 +2927,125 @@ class TestScheduleWriteProfileCacheInvalidation:
         self._assert_evicted(client)
 
 
+class TestScheduleCreateWritesInvalidateOnFailure:
+    """A timeout can follow a create the server applied, so a failure still evicts."""
+
+    @pytest.fixture
+    def client(self, mock_session):
+        client = EeroClient(session=mock_session)
+        client._preferred_network_id = "network_123"
+        for name in (
+            "create_schedule",
+            "enable_bedtime",
+            "set_weekday_bedtime",
+            "set_weekend_bedtime",
+        ):
+            setattr(client._api.schedule, name, AsyncMock(side_effect=RuntimeError("boom")))
+        return client
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "name, call",
+        [
+            (
+                "create_schedule",
+                lambda c: c.create_schedule(
+                    "prof_1", name="n", days=["Monday"], start="21:00", end="07:00"
+                ),
+            ),
+            ("enable_bedtime", lambda c: c.enable_bedtime("prof_1", "21:00", "07:00")),
+            ("set_weekday_bedtime", lambda c: c.set_weekday_bedtime("prof_1", "21:00", "07:00")),
+            ("set_weekend_bedtime", lambda c: c.set_weekend_bedtime("prof_1", "21:00", "07:00")),
+        ],
+    )
+    async def test_failure_still_invalidates_and_preserves_the_exception(self, client, name, call):
+        entry = {"data": {}, "timestamp": time.monotonic()}
+        client._cache["profiles"]["network_123_prof_1"] = dict(entry)
+        client._cache["profiles"]["network_123_profiles"] = dict(entry)
+        client._cache["profiles"]["network_123_prof_2"] = dict(entry)
+
+        with pytest.raises(RuntimeError, match="boom"):
+            await call(client)
+
+        getattr(client._api.schedule, name).assert_awaited_once()
+        assert set(client._cache["profiles"]) == {"network_123_prof_2"}
+
+    @pytest.mark.asyncio
+    async def test_unresolvable_network_raises_unmasked_before_any_request(self, mock_session):
+        client = EeroClient(session=mock_session)
+        client._api.schedule.create_schedule = AsyncMock()
+
+        with pytest.raises(EeroException):
+            await client.create_schedule(
+                "prof_1", name="n", days=["Monday"], start="21:00", end="07:00"
+            )
+
+        client._api.schedule.create_schedule.assert_not_called()
+
+
+class TestProfileCacheKeysAreNormalised:
+    """A profile read by path or URL is evicted by writes that know only bare ids."""
+
+    _PATH = "/2.2/networks/network_123/profiles/prof_1"
+    _URL = "https://api-user.e2ro.com/2.2/networks/network_123/profiles/prof_1"
+
+    @pytest.fixture
+    def client(self, mock_session):
+        client = EeroClient(session=mock_session)
+        client._preferred_network_id = "network_123"
+        ok = {"meta": {"code": 200}, "data": {}}
+        client._api.profiles.get_profile = AsyncMock(return_value=ok)
+        for name in ("create_schedule", "update_schedule", "delete_schedule"):
+            setattr(client._api.schedule, name, AsyncMock(return_value=ok))
+        return client
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("form", ["bare", "path", "url"])
+    async def test_every_form_shares_the_bare_id_entry(self, client, form):
+        pid = {"bare": "prof_1", "path": self._PATH, "url": self._URL}[form]
+
+        await client.get_profile(pid)
+        await client.get_profile("prof_1")
+
+        assert client._api.profiles.get_profile.await_count == 1
+        assert "network_123_prof_1" in client._cache["profiles"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("form", ["path", "url"])
+    @pytest.mark.parametrize(
+        "write",
+        [
+            lambda c: c.create_schedule(
+                "prof_1", name="n", days=["Monday"], start="21:00", end="07:00"
+            ),
+            lambda c: c.update_schedule(_SCHEDULE_PATH, name="x"),
+            lambda c: c.delete_schedule(_SCHEDULE_PATH),
+        ],
+        ids=["create", "update", "delete"],
+    )
+    async def test_schedule_write_makes_the_next_read_refetch(self, client, form, write):
+        pid = self._PATH if form == "path" else self._URL
+        await client.get_profile(pid)
+        assert client._api.profiles.get_profile.await_count == 1
+
+        await write(client)
+        await client.get_profile(pid)
+
+        assert client._api.profiles.get_profile.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_network_path_shares_the_profiles_list_entry(self, client):
+        client._api.profiles.get_profiles = AsyncMock(return_value={"data": []})
+        net_path = "/2.2/networks/network_123"
+
+        await client.get_profiles(network_id=net_path)
+        await client.get_profiles(network_id="network_123")
+        assert client._api.profiles.get_profiles.await_count == 1
+
+        client._invalidate_all_profile_caches(net_path)
+        assert "network_123_profiles" not in client._cache["profiles"]
+
+
 # ========================== Phase 4 wrapper bindings ==========================
 
 #: (dotted attribute path under EeroAPI, positional args, keyword args) for the

@@ -238,7 +238,10 @@ return the full profile envelope, not the pause.
 > To change an existing bedtime, read `get_schedules()` and call `update_schedule()` with the
 > pause's `url` and only the fields to change: it merges them over the current values and sends
 > the full body, because the API's PUT is a full replace. `update_schedule` is still an
-> uncharacterised write (non-atomic read-merge-write; it logs a warning).
+> uncharacterised write (non-atomic read-merge-write; it logs a warning). Do not assume the
+> pause you want is `data[0]` of `get_schedules()`: select it by a unique key (name, start, end)
+> or diff the `url`s before and after creating it. All schedule writes invalidate the profile's
+> cache even when the call raises; the exception is preserved and nothing is retried.
 
 ### DNS
 

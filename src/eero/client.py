@@ -1300,7 +1300,7 @@ class EeroClient:
         """
         network_id = await self._ensure_network_id(network_id)
 
-        cache_key = f"{network_id}_profiles"
+        cache_key = self._profiles_list_cache_key(network_id)
         if not refresh_cache and self._is_cache_valid("profiles", cache_key):
             cached = self._get_from_cache("profiles", cache_key)
             if cached:
@@ -1334,7 +1334,7 @@ class EeroClient:
         """
         network_id = await self._ensure_network_id(network_id)
 
-        cache_key = f"{network_id}_{profile_id}"
+        cache_key = self._profile_cache_key(network_id, profile_id)
         if not refresh_cache and self._is_cache_valid("profiles", cache_key):
             cached = self._get_from_cache("profiles", cache_key)
             if cached:
@@ -1367,23 +1367,41 @@ class EeroClient:
 
         return response
 
+    @staticmethod
+    def _bare_id(value: Any) -> str:
+        """Reduce a bare id, path or absolute URL to its trailing segment.
+
+        Unlike `id_from_url` this never raises: it runs in ``finally`` blocks,
+        where an exception would mask the original one.
+        """
+        if isinstance(value, str) and value:
+            return id_from_url(value)
+        return str(value)
+
+    def _profile_cache_key(self, network_id: str, profile_id: str) -> str:
+        """Key a single profile by bare network and profile ids.
+
+        A caller may pass a bare id, an API path or an absolute URL; all
+        three share one entry, so a write that knows only the bare ids (such
+        as a schedule write) evicts whichever form was read.
+        """
+        return f"{self._bare_id(network_id)}_{self._bare_id(profile_id)}"
+
+    def _profiles_list_cache_key(self, network_id: str) -> str:
+        """Key a network's profiles list by its bare network id."""
+        return f"{self._bare_id(network_id)}_profiles"
+
     def _invalidate_profile_cache(self, network_id: str, profile_id: str) -> None:
         """Invalidate profile-related cache entries."""
         self._cache_epoch += 1
-        cache_key = f"{network_id}_{profile_id}"
-        if cache_key in self._cache.get("profiles", {}):
-            del self._cache["profiles"][cache_key]
-
-        cache_key = f"{network_id}_profiles"
-        if cache_key in self._cache.get("profiles", {}):
-            del self._cache["profiles"][cache_key]
+        profiles = self._cache.get("profiles", {})
+        profiles.pop(self._profile_cache_key(network_id, profile_id), None)
+        profiles.pop(self._profiles_list_cache_key(network_id), None)
 
     def _invalidate_profiles_list_cache(self, network_id: str) -> None:
         """Invalidate the profiles list cache for a network."""
         self._cache_epoch += 1
-        cache_key = f"{network_id}_profiles"
-        if cache_key in self._cache.get("profiles", {}):
-            del self._cache["profiles"][cache_key]
+        self._cache.get("profiles", {}).pop(self._profiles_list_cache_key(network_id), None)
 
     def _invalidate_all_profile_caches(self, network_id: str) -> None:
         """Invalidate every cached profile of a network, and its profiles list.
@@ -1393,7 +1411,7 @@ class EeroClient:
         unknown), so no single-profile entry of that network can be trusted.
         """
         self._cache_epoch += 1
-        prefix = f"{network_id}_"
+        prefix = f"{self._bare_id(network_id)}_"
         profiles = self._cache.get("profiles", {})
         for cache_key in [key for key in profiles if key.startswith(prefix)]:
             del profiles[cache_key]
@@ -2663,11 +2681,13 @@ class EeroClient:
         refused with 400). Do not retry a failed write in a loop.
         """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
-        response = await self._api.schedule.create_schedule(
-            network_id, profile_id, name=name, days=days, start=start, end=end, enabled=enabled
-        )
-        self._invalidate_profile_cache(network_id, profile_id)
-        return response
+        try:
+            return await self._api.schedule.create_schedule(
+                network_id, profile_id, name=name, days=days, start=start, end=end, enabled=enabled
+            )
+        finally:
+            # A timeout can follow a create the server did apply.
+            self._invalidate_profile_cache(network_id, profile_id)
 
     async def update_schedule(
         self,
@@ -2764,11 +2784,12 @@ class EeroClient:
     ) -> Dict[str, Any]:
         """Enable bedtime - returns raw Eero API response."""
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
-        response = await self._api.schedule.enable_bedtime(
-            network_id, profile_id, start_time, end_time, days
-        )
-        self._invalidate_profile_cache(network_id, profile_id)
-        return response
+        try:
+            return await self._api.schedule.enable_bedtime(
+                network_id, profile_id, start_time, end_time, days
+            )
+        finally:
+            self._invalidate_profile_cache(network_id, profile_id)
 
     async def set_weekday_bedtime(
         self,
@@ -2808,11 +2829,12 @@ class EeroClient:
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
         # No cached profile envelope is looked up here: only the caller's own.
         parent_kwargs: Dict[str, Any] = {} if parent is None else {"parent": parent}
-        response = await self._api.schedule.set_weekday_bedtime(
-            network_id, profile_id, start_time, end_time, **parent_kwargs
-        )
-        self._invalidate_profile_cache(network_id, profile_id)
-        return response
+        try:
+            return await self._api.schedule.set_weekday_bedtime(
+                network_id, profile_id, start_time, end_time, **parent_kwargs
+            )
+        finally:
+            self._invalidate_profile_cache(network_id, profile_id)
 
     async def set_weekend_bedtime(
         self,
@@ -2851,11 +2873,12 @@ class EeroClient:
         """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
         parent_kwargs: Dict[str, Any] = {} if parent is None else {"parent": parent}
-        response = await self._api.schedule.set_weekend_bedtime(
-            network_id, profile_id, start_time, end_time, **parent_kwargs
-        )
-        self._invalidate_profile_cache(network_id, profile_id)
-        return response
+        try:
+            return await self._api.schedule.set_weekend_bedtime(
+                network_id, profile_id, start_time, end_time, **parent_kwargs
+            )
+        finally:
+            self._invalidate_profile_cache(network_id, profile_id)
 
     # ==================== DNS ====================
 

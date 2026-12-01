@@ -371,8 +371,11 @@ created = await client.create_schedule(
 )
 
 # update / delete address the pause by its own url (or its envelope) — no network_id needed
-# (create and update return the profile envelope, so take the pause from get_schedules)
-pause = (await client.get_schedules(profile_id, network_id=None))["data"][0]
+# (create and update return the profile envelope, so take the pause from get_schedules).
+# Do not assume the new pause is first: the profile may already have others. Select it by
+# a unique key (name + start + end here), or diff the urls seen before and after creating it.
+pauses = (await client.get_schedules(profile_id, network_id=None))["data"]
+pause = next(p for p in pauses if (p["name"], p["start"], p["end"]) == ("Bedtime", "21:00", "07:00"))
 await client.update_schedule(pause, enabled=False)
 await client.update_schedule(pause["url"], start="22:00")   # other fields are kept
 await client.delete_schedule(pause)
@@ -393,7 +396,7 @@ merges the fields you pass over the pause's current `name`, `days`, `start`, `en
 and sends all five. This is not atomic: a concurrent edit made between the read and the write is
 overwritten, and `update_schedule` is still an uncharacterised write (it logs a warning). Only a
 pause's own URL is accepted by `update_schedule` / `delete_schedule`: the profile envelope that
-`create_schedule` returns is refused. The schedule writes invalidate the owning profile's cache.
+`create_schedule` returns is refused. The schedule writes invalidate the owning profile's cache, also when the call fails (a timeout can follow a write the server applied), and never retry. Profile cache entries are keyed by bare id, so a profile read by id, path or absolute URL is evicted alike.
 
 ---
 
