@@ -2,9 +2,9 @@
 
 Tests cover:
 - Getting SQM settings (raw response, via the network's own URL)
-- Setting the SQM boolean via a query parameter with no body
+- Setting the SQM boolean as a flat JSON body (``{"sqm": <bool>}``) with no query params
 - id/path/URL polymorphism and parent-link preference
-- The uncharacterised-write warning
+- No uncharacterised-write warning (the write is live-verified, issue #173)
 """
 
 import logging
@@ -83,26 +83,52 @@ class TestSqmAPISetSqm:
     """Tests for set_sqm method."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("enabled,expected", [(True, "true"), (False, "false")])
-    async def test_set_sqm_sends_query_param_with_no_body(
-        self, sqm_api, mock_session, caplog, enabled, expected
+    @pytest.mark.parametrize("enabled", [True, False])
+    async def test_set_sqm_sends_flat_json_body_with_no_params(
+        self, sqm_api, mock_session, enabled
     ):
-        """Test set_sqm PUTs to the settings link with sqm as a query param and no body."""
+        """set_sqm PUTs {"sqm": <bool>} to the settings link, with no query params."""
         mock_session.request.return_value = create_mock_response(
             200, {"meta": {"code": 200}, "data": {}}
         )
 
-        with caplog.at_level(logging.WARNING):
-            result = await sqm_api.set_sqm("network_123", enabled)
+        result = await sqm_api.set_sqm("network_123", enabled)
 
         assert "meta" in result
         call_args = mock_session.request.call_args
         assert call_args.args[0] == "PUT"
         assert call_args.args[1].endswith("/2.2/networks/network_123/settings")
-        assert call_args.kwargs["params"] == {"sqm": expected}
-        assert "json" not in call_args.kwargs or call_args.kwargs["json"] is None
-        assert "data" not in call_args.kwargs or call_args.kwargs["data"] is None
-        assert any("set SQM for network" in m for m in caplog.messages)
+        assert call_args.kwargs["json"] == {"sqm": enabled}
+        assert call_args.kwargs["json"]["sqm"] is enabled  # a real bool, not "true"/"false"
+        assert call_args.kwargs.get("params") is None
+        assert call_args.kwargs.get("data") is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("value", "expected"), [("network_123", True), (0, False)])
+    async def test_set_sqm_coerces_non_bool_to_bool(self, sqm_api, mock_session, value, expected):
+        """A truthy/falsy non-bool is sent as a real boolean, never as-is."""
+        mock_session.request.return_value = create_mock_response(
+            200, {"meta": {"code": 200}, "data": {}}
+        )
+
+        await sqm_api.set_sqm("network_123", value)
+
+        sent = mock_session.request.call_args.kwargs["json"]["sqm"]
+        assert sent is expected
+
+    @pytest.mark.asyncio
+    async def test_set_sqm_does_not_log_uncharacterised_write_warning(
+        self, sqm_api, mock_session, caplog
+    ):
+        """set_sqm is live-verified (issue #173), so it emits no WARNING."""
+        mock_session.request.return_value = create_mock_response(
+            200, {"meta": {"code": 200}, "data": {}}
+        )
+
+        with caplog.at_level(logging.DEBUG):
+            await sqm_api.set_sqm("network_123", True)
+
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
     @pytest.mark.asyncio
     async def test_set_sqm_prefers_parent_link(self, sqm_api, mock_session):
@@ -116,6 +142,8 @@ class TestSqmAPISetSqm:
 
         call_args = mock_session.request.call_args
         assert call_args.args[1].endswith("/2.3/networks/network_123/settings")
+        assert call_args.kwargs["json"] == {"sqm": True}
+        assert call_args.kwargs.get("params") is None
 
     @pytest.mark.asyncio
     async def test_set_sqm_not_authenticated(self, sqm_api):

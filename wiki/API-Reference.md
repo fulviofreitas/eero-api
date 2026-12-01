@@ -339,7 +339,7 @@ Premium feature. Removal on the list endpoints is `is_delete=True` on the same P
 | Method | Signature | Returns | Notes |
 |--------|-----------|---------|-------|
 | `get_sqm_settings` | `async def get_sqm_settings(self, network_id: Optional[str]=None) -> Dict[str, Any]` | `Dict[str, Any]` | The network envelope; `data["sqm"]` |
-| `set_sqm` | `async def set_sqm(self, enabled: bool, network_id: Optional[str]=None) -> Dict[str, Any]` | `Dict[str, Any]` | Settings-class; `sqm` query parameter, no body |
+| `set_sqm` | `async def set_sqm(self, enabled: bool, network_id: Optional[str]=None) -> Dict[str, Any]` | `Dict[str, Any]` | Verified write (live-verified 2026-12-01): flat JSON `{"sqm": bool}` to the `settings` link; the response is the full network envelope. No node rebooted in that verification (one network, not a guarantee) — still read, compare, skip and never retry |
 
 > **Note**: The former bandwidth and auto SQM variants were removed in v8.0.0 — the API declares
 > no such fields. See [Deprecations](Deprecations#800--removals).
@@ -764,7 +764,7 @@ Not exposed: the content-category toggles and the other network/profile DNS-poli
 | Method | Signature | Request | Status |
 |--------|-----------|---------|--------|
 | `get_sqm_settings` | `async def get_sqm_settings(self, network_id: str, *, parent=None)` | GET the network's own URL | read |
-| `set_sqm` | `async def set_sqm(self, network_id: str, enabled: bool, *, parent=None)` | PUT to the `settings` link, no body, query `sqm=true|false` | settings-class |
+| `set_sqm` | `async def set_sqm(self, network_id: str, enabled: bool, *, parent=None)` | PUT flat JSON `{"sqm": bool}` to the `settings` link; the response is the full network envelope. GET on the `settings` link 404s — read `data.sqm` via `get_sqm_settings` | verified write (live-verified 2026-12-01; the earlier query-parameter form returned 200 without applying) |
 
 </details>
 

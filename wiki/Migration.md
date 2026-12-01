@@ -455,7 +455,7 @@ ones (`set_led`, `set_led_brightness`, `set_guest_network`, `set_guest_password`
 | `set_network_password(password)` / `clear_network_password()` | *(new)* | Form-encoded `password=` PUT / DELETE on the network's `password` link. Disconnects clients; unverified |
 | `set_guest_network(enabled, name=, password=)` | One JSON PUT carrying the password | `set_guest_network(*, enabled, name=None)` — form-encoded PUT to the `guestnetwork` link with `enabled` and, when given, `name`. **`password=` is gone** — use `set_guest_password(password)` / `clear_guest_password()` (form PUT / DELETE on the *guest network's* `password` link). All three verified live on 2026-09-20 |
 | `block_device(device_id, blocked)` | One method toggling both directions | `block_device(mac)` sends a form-encoded `mac` to `POST networks/{id}/blacklist`; `unblock_device(mac)` is a separate `DELETE networks/{id}/blacklist/{mac}`. The form encoding is unverified (a JSON body was verified in the past); the DELETE is verified |
-| `set_sqm_enabled` / `configure_sqm` / `set_sqm_bandwidth` / `set_sqm_auto` | JSON bodies with bandwidth / mode fields the API never declared | **Removed.** `set_sqm(enabled)` — PUT with no body to the `settings` link, value in the `sqm` query parameter. Settings-class: may reboot the mesh |
+| `set_sqm_enabled` / `configure_sqm` / `set_sqm_bandwidth` / `set_sqm_auto` | JSON bodies with bandwidth / mode fields the API never declared | **Removed.** `set_sqm(enabled)` — PUT flat JSON `{"sqm": enabled}` to the `settings` link (live-verified 2026-12-01; no node reboot observed on one network — still read-compare-skip) |
 | `reboot_network()` (domain API only until v8.4.0; `client.reboot_network()` since), `reboot_eero()`, `run_speed_test()`, `apply_update()` | A different body encoding | `POST` with the two-character JSON-string body `""` to the published `reboot` / `speedtest` / `updates` link. `reboot_eero` and `run_speed_test` are verified live on 2026-09-20 (only the targeted node rebooted; the speed test result appeared in `get_speed_tests` about a minute later). `apply_update` is new on `EeroClient` and reboots every node |
 | `set_nightlight(...)` | JSON PUT to the eero's own URL with `brightness`, `schedule_enabled`, `schedule_on`, `schedule_off`, `ambient_light_enabled` | JSON PUT to the nightlight sub-resource (`data.nightlight.url`) with only `enabled`, `brightness_percentage`, `schedule` — the fields the API declares. `set_nightlight_schedule(schedule)` forwards the schedule object unchanged; `set_nightlight_brightness(brightness_percentage)`. Raises `EeroFeatureUnavailableException` on an eero without a nightlight |
 | `run_diagnostics()` | Empty POST | JSON POST with whichever of `device=` / `symptom=` you supply (an empty object otherwise). Additive |
@@ -543,7 +543,7 @@ Checklist (links and writes):
       rename to `mac=`.
 - [ ] Grep for `update_reservation(` / `update_forward(` on the domain APIs — the network is now
       keyword-only `network=` and only needed for a bare ID.
-- [ ] Any automation issuing a settings-class write (`set_sqm`, `set_dhcp`, `set_connection_mode`,
+- [ ] Any automation issuing a settings-class write (`set_dhcp`, `set_connection_mode`,
       `set_nat_port_randomization`, `set_mlo_mode`, `set_wpa3_per_band`, `set_fast_transition`,
       `set_power_saving`, `set_subnets_config`, `set_multistaticip`, secondary WAN, the DNS
       writes) must read, compare, and skip — a write may reboot the whole mesh.

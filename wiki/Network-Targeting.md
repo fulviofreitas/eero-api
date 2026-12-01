@@ -157,7 +157,7 @@ Because `enabled` only checks truthiness, `set_upnp("123456")` doesn't raise —
 | `set_custom_dns` | `set_custom_dns(dns_servers, network_id=None)` | ID lands in `dns_servers` — **caught**: raises `EeroValidationException` |
 | `clear_custom_dns` | `clear_custom_dns(family=None, network_id=None)` | ID lands in `family` — **caught**: raises `EeroValidationException` |
 | `set_guest_network` | `set_guest_network(enabled, name=None, network_id=None)` | ID lands in `enabled` (truthy) |
-| `set_sqm` | `set_sqm(enabled, network_id=None)` | ID lands in `enabled` (truthy) — and this is a settings-class write that may reboot the mesh |
+| `set_sqm` | `set_sqm(enabled, network_id=None)` | ID lands in `enabled` (truthy) — and the write is a settings-class one (no reboot seen in its 2026-12-01 live verification, one network), so a wrong value is not harmless |
 | `set_network_name` | `set_network_name(name, network_id=None)` | ID overwrites the network's *name*, not its target |
 | `set_network_password` | `set_network_password(password, network_id=None)` | ID becomes the Wi-Fi *password* |
 | `reboot_eero` | `reboot_eero(eero_id, network_id=None)` | ID lands in `eero_id` — reboots (or 404s on) the wrong device |

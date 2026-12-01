@@ -4,8 +4,8 @@ IMPORTANT: This module returns RAW responses from the Eero Cloud API.
 All data extraction, field mapping, and transformation must be done by downstream clients.
 
 SQM is a single boolean toggle on the network's ``settings`` resource,
-written as a query parameter with no body -- there is no API counterpart for
-per-direction bandwidth limits or an explicit "auto" mode.
+written as a flat JSON body (``{"sqm": true}``) -- there is no API counterpart
+for per-direction bandwidth limits or an explicit "auto" mode.
 """
 
 from typing import Any, Dict, Mapping, Optional
@@ -13,7 +13,7 @@ from typing import Any, Dict, Mapping, Optional
 from ..const import API_ENDPOINT
 from ..exceptions import EeroAuthenticationException
 from ..logging import get_secure_logger
-from ._writes import as_envelope, warn_uncharacterised_write
+from ._writes import as_envelope
 from .auth import AuthAPI
 from .base import AuthenticatedAPI
 from .links import Envelope, resource_url, self_url, sub_resource_url
@@ -81,17 +81,21 @@ class SqmAPI(AuthenticatedAPI):
     ) -> Dict[str, Any]:
         """Enable or disable SQM (Smart Queue Management) - returns raw Eero API response.
 
-        Issues a PUT with no request body to the network's ``settings``
-        link, carrying the new value as the ``sqm`` query parameter
-        (``true``/``false``).
+        Issues a PUT to the network's ``settings`` link with a flat JSON
+        body, ``{"sqm": <bool>}``. The response is the full network
+        envelope, with the new value under ``data.sqm``.
 
-        .. warning::
-            This is a settings-class write: it has not been confirmed
-            against a live network, and -- like other writes to this
-            endpoint -- may trigger a mesh reboot. Follow the
-            read-compare-skip discipline: read `get_sqm_settings` first, and
-            only issue this write when the stored value differs from the
-            desired one. Never retry on failure.
+        .. note::
+            Live-verified 2026-12-01 by read-back of the network's ``sqm``
+            field: ``{"sqm": true}`` flipped it to true and ``{"sqm": false}``
+            restored it, each confirmed seconds and minutes after the write.
+            The earlier query-parameter form (``?sqm=true`` with no body)
+            returned 200 without applying anything, which is why it was
+            replaced. No node rebooted in that verification (one network, so
+            not a guarantee): settings-class writes elsewhere in this API
+            have restarted the mesh, so read `get_sqm_settings` first, only
+            write when the stored value differs from the desired one, and
+            never retry in a loop.
 
         Args:
             network_id: A bare network ID, API-returned path, or absolute URL.
@@ -114,9 +118,5 @@ class SqmAPI(AuthenticatedAPI):
         url = sub_resource_url(
             network_id, "networks/{id}/settings", link="settings", parent=as_envelope(parent)
         )
-        warn_uncharacterised_write(_LOGGER, "set SQM for network")
-        return await self.put(
-            url,
-            auth_token=auth_token,
-            params={"sqm": "true" if enabled else "false"},
-        )
+        _LOGGER.debug("Setting SQM to %s for network %s", enabled, network_id)
+        return await self.put(url, auth_token=auth_token, json={"sqm": bool(enabled)})

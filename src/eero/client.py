@@ -2919,13 +2919,14 @@ class EeroClient:
     async def set_sqm(self, enabled: bool, network_id: Optional[str] = None) -> Dict[str, Any]:
         """Enable or disable SQM (Smart Queue Management) - returns raw Eero API response.
 
-        .. warning::
-            This is a settings-class write: it has not been confirmed
-            against a live network, and -- like other writes to this
-            endpoint -- may trigger a mesh reboot. Follow the
-            read-compare-skip discipline: read `get_sqm_settings` first, and
-            only issue this write when the stored value differs from the
-            desired one. Never retry on failure.
+        Sends a flat JSON body ``{"sqm": <bool>}`` to the network's
+        ``settings`` link; live-verified 2026-12-01 by read-back of the
+        network's ``sqm`` field (the query-parameter form returned 200
+        without applying). No node rebooted in that verification (one
+        network, not a guarantee), but settings-class writes elsewhere in
+        this API have restarted the mesh: read `get_sqm_settings` first,
+        only write when the stored value differs from the desired one, and
+        never retry in a loop.
         """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
         response = await self._api.sqm.set_sqm(

@@ -659,7 +659,8 @@ to restore, with no need to stash the addresses client-side.
 
 Every settings-class write (SQM, DHCP, connection mode, MLO, per-band WPA3, and the rest listed
 in [Python API — Writes and safety](Python-API#writes-and-safety)) may reboot the entire mesh,
-and every one of them is unverified against a live network. The only safe shape for automation
+and most of them are unverified against a live network (`set_sqm` is live-verified, with no
+reboot observed on one network). The only safe shape for automation
 is: read, compare, write only on a difference, never retry, and don't expect the read-back to
 reflect the change immediately.
 
@@ -681,9 +682,8 @@ async def main() -> None:
             return
 
         try:
-            # Logs one WARNING (unverified, settings-class), then PUTs ?sqm=true to the
-            # network's settings link. Never wrap this in a retry loop: a burst of writes
-            # queues a burst of reboots.
+            # PUTs {"sqm": true} to the network's settings link (live-verified; no WARNING).
+            # Never wrap this in a retry loop: a burst of writes queues a burst of reboots.
             await client.set_sqm(True, network_id="<network-id>")
         except EeroException as err:
             print(f"Write rejected: {err.error_code or err}")

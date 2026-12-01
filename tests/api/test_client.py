@@ -2678,6 +2678,16 @@ class TestNewWriteWrapperCacheInvalidation:
         assert "network_123" not in client._cache["network"]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("enabled", [True, False])
+    async def test_set_sqm_delegates_with_bool_and_network_id(self, client, enabled):
+        """Test set_sqm forwards the bool and resolved network id to SqmAPI."""
+        await client.set_sqm(enabled)
+
+        client._api.sqm.set_sqm.assert_awaited_once()
+        call = client._api.sqm.set_sqm.await_args
+        assert call.args[:2] == ("network_123", enabled)
+
+    @pytest.mark.asyncio
     async def test_set_backup_internet_invalidates_network_cache(self, client):
         """Test set_backup_internet evicts the network bucket."""
         self._seed_network_cache(client)
