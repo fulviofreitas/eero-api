@@ -324,9 +324,10 @@ class EeroClient:
             The cached raw envelope (``{"meta": ..., "data": ...}``) for
             ``network_id``, or ``None`` when nothing fresh is cached for it.
         """
-        if not self._is_cache_valid("network", network_id):
+        cache_key = self._network_cache_key(network_id)
+        if not self._is_cache_valid("network", cache_key):
             return None
-        return self._get_from_cache("network", network_id)
+        return self._get_from_cache("network", cache_key)
 
     def _network_parent_kwargs(self, network_id: str) -> Dict[str, Any]:
         """Build a ``parent=`` kwarg dict from the cached network envelope.
@@ -807,15 +808,16 @@ class EeroClient:
             EeroException: If no network ID is available
         """
         network_id = await self._ensure_network_id(network_id)
+        cache_key = self._network_cache_key(network_id)
 
-        if not refresh_cache and self._is_cache_valid("network", network_id):
-            cached = self._get_from_cache("network", network_id)
+        if not refresh_cache and self._is_cache_valid("network", cache_key):
+            cached = self._get_from_cache("network", cache_key)
             if cached:
                 return cached
 
         cache_epoch = self._cache_epoch
         response = await self._api.networks.get_network(network_id)
-        self._update_cache("network", network_id, response, epoch=cache_epoch)
+        self._update_cache("network", cache_key, response, epoch=cache_epoch)
         return response
 
     async def get_premium_status(self, network_id: Optional[str] = None) -> Dict[str, Any]:
@@ -1377,6 +1379,14 @@ class EeroClient:
         if isinstance(value, str) and value:
             return id_from_url(value)
         return str(value)
+
+    def _network_cache_key(self, network_id: str) -> str:
+        """Key the network snapshot by its bare id.
+
+        A bare id, an API path and an absolute URL share one entry, so a write
+        that names the network in any spelling evicts the entry a read cached.
+        """
+        return self._bare_id(network_id)
 
     def _profile_cache_key(self, network_id: str, profile_id: str) -> str:
         """Key a single profile by bare network and profile ids.
@@ -2894,8 +2904,7 @@ class EeroClient:
         cached snapshot stale. Mirrors `set_network_name` / `set_guest_network`.
         """
         self._cache_epoch += 1
-        if network_id in self._cache.get("network", {}):
-            del self._cache["network"][network_id]
+        self._cache.get("network", {}).pop(self._network_cache_key(network_id), None)
 
     async def set_dns_caching(
         self, enabled: bool, network_id: Optional[str] = None
@@ -3316,9 +3325,10 @@ class EeroClient:
         .. warning::
             This write has not been confirmed against a live network, and it
             is a premium (Eero Plus / Eero Secure) feature
-            (``EeroPremiumRequiredException`` otherwise). ``capable: true`` in
-            the network's ``premium_dns`` block alone does not mean the
-            DNS-policy subsystem is enabled. Read :meth:`get_network` first
+            (``EeroPremiumRequiredException`` otherwise). ``capable: true``
+            under the network's ``capabilities`` does not mean the
+            DNS-policy subsystem is enabled
+            (``premium_dns.dns_policies_enabled``). Read :meth:`get_network` first
             and only write when the stored state differs; never retry a
             failed write in a loop.
 
@@ -3364,9 +3374,10 @@ class EeroClient:
         .. warning::
             This write has not been confirmed against a live network, and it
             is a premium (Eero Plus / Eero Secure) feature
-            (``EeroPremiumRequiredException`` otherwise). ``capable: true`` in
-            the network's ``premium_dns`` block alone does not mean the
-            DNS-policy subsystem is enabled. Read :meth:`get_network` first
+            (``EeroPremiumRequiredException`` otherwise). ``capable: true``
+            under the network's ``capabilities`` does not mean the
+            DNS-policy subsystem is enabled
+            (``premium_dns.dns_policies_enabled``). Read :meth:`get_network` first
             and only write when the stored state differs; never retry a
             failed write in a loop. The body key is validated client-side.
 
@@ -3525,6 +3536,66 @@ class EeroClient:
         )
         self._invalidate_profile_cache(network_id, profile_id)
         return response
+
+    async def get_profile_dns_policies(
+        self, profile_id: str, network_id: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Get a profile's DNS-policy settings - returns raw Eero API response (verified read)."""
+        network_id = await self._ensure_network_id(network_id, auto_discover=False)
+        return await self._api.dns_policies.get_profile_dns_policies(network_id, profile_id)
+
+    async def set_profile_content_filters(
+        self, profile_id: str, filters: Mapping[str, bool], network_id: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Set a profile's content-category filters - returns raw Eero API response.
+
+        .. warning::
+            This write has not been confirmed against a live network, and it
+            is a premium (Eero Plus / Eero Secure) feature. It may raise
+            ``EeroPremiumRequiredException`` if the API reports premium is
+            required, or it may return 200 and change nothing; read back to
+            confirm. It applies only when
+            the network's DNS-policy subsystem is enabled
+            (``premium_dns.dns_policies_enabled``); ``capable: true`` under
+            the network's ``capabilities`` only means the feature is
+            available. With the subsystem off the API may return 200 and
+            change nothing. Read :meth:`get_profile_dns_policies` first, send
+            only the flags that differ, read back afterwards, and never retry
+            a failed write in a loop. The request shape follows a reported
+            measurement and has not been verified by the maintainer.
+
+        Invalidates the cached profile, the network's profiles list and the
+        cached network whether or not the write succeeds, since a timeout can
+        follow a write the server applied. The request is never retried.
+
+        Args:
+            profile_id: The profile's bare ID, path, or absolute URL
+            filters: Flag name -> desired state, one or more of
+                ``PROFILE_CONTENT_FILTER_FLAGS``. Not mutated.
+            network_id: ID of the network (uses preferred if None)
+
+        Returns:
+            Raw API response: {"meta": {...}, "data": {...}}
+
+        Raises:
+            EeroException: If no network ID is available
+            EeroValidationException: If ``filters`` is not a mapping, is
+                empty, names an unknown flag, or has a non-bool value, or if
+                ``profile_id`` or ``network_id`` is invalid
+            EeroPremiumRequiredException: If the API reports that premium
+                (Eero Plus/Secure) is required; the API may instead return 200
+                and change nothing, so read back to confirm
+        """
+        network_id = await self._ensure_network_id(network_id, auto_discover=False)
+        try:
+            return await self._api.dns_policies.set_profile_content_filters(
+                network_id, profile_id, filters
+            )
+        finally:
+            # A timeout can follow a write the server did apply, so evict on
+            # every outcome; the exception, if any, still propagates.
+            self._invalidate_profile_cache(network_id, profile_id)
+            self._invalidate_network_cache(network_id)
 
     # ==================== Members, Invites & Admins ====================
 

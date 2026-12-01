@@ -10,9 +10,11 @@ profile (see ``profiles.py``); this resource family is where content
 filtering, domain allow/block lists, and per-profile application blocking
 actually live.
 
-Two read operations are live-verified: `get_advanced_content_filter` and
-`get_profile_applications`. Every write in this module is unverified: its
-request shape follows the API's own field declarations, but no write here
+Three read operations are live-verified: `get_advanced_content_filter`,
+`get_profile_applications` and `get_profile_dns_policies`. Every write in
+this module is unverified: its request shape follows the API's own field
+declarations, with one exception: `set_profile_content_filters` follows a
+reported measurement that the maintainer has not yet verified. No write here
 has been confirmed against a live network. Each write logs one warning via
 `warn_uncharacterised_write` before it is issued; follow the read-compare-
 skip discipline and never retry a failed write in a loop.
@@ -23,22 +25,25 @@ sub-paths of the network URL that no envelope publishes as a link; they are
 exposed because a downstream integration has sent them for years, and they
 remain uncharacterised writes.
 
-Still not exposed: the profile-level content-filter settings
-(``dns_policies/profiles/{id}``, the ten boolean category toggles such as
-``safe_search_enabled``), pending a live read-back.
+The profile-level content-category flags (``dns_policies/profiles/{id}``)
+are read with `get_profile_dns_policies` and written with
+`set_profile_content_filters`, a literal sub-path that no envelope publishes
+as a link. The write accepts only `PROFILE_CONTENT_FILTER_FLAGS`, requires
+the DNS-policy subsystem to be enabled (``premium_dns.dns_policies_enabled``)
+and remains an uncharacterised write.
 
 Removal on the list-mutation endpoints below is expressed through the
 API's own ``is_delete`` field on a PUT -- there is no DELETE verb for these
 resources.
 """
 
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional
 from urllib.parse import urlsplit
 
 from ..const import API_ENDPOINT, API_VERSION_DEFAULT
 from ..exceptions import EeroAuthenticationException, EeroValidationException
 from ..logging import get_secure_logger
-from ._params import resolve_nested_url, resolve_network_url
+from ._params import require_bool, resolve_nested_url, resolve_network_url
 from ._writes import as_envelope, warn_uncharacterised_write
 from .auth import AuthAPI
 from .base import AuthenticatedAPI, id_from_url
@@ -50,6 +55,58 @@ _LOGGER = get_secure_logger(__name__)
 #: API silently discards unknown keys with a 200, so this is checked
 #: client-side before any request.
 _NETWORK_DNS_POLICY_KEYS = frozenset({"block_malware"})
+
+#: The content-category flags the profile DNS-policy write accepts. These are
+#: the ten booleans under ``unified_content_filters.dns_policies`` in the
+#: profile's DNS-policy read; the four legacy flags (``data.dns_policies``:
+#: ``block_pornographic_content``, ``block_illegal_content``,
+#: ``block_violent_content``, ``safe_search_enabled``) are a subset. The API
+#: discards unknown keys with a 200, so this is checked client-side before any
+#: request.
+PROFILE_CONTENT_FILTER_FLAGS: FrozenSet[str] = frozenset(
+    {
+        "block_gaming_content",
+        "block_illegal_content",
+        "block_messaging_content",
+        "block_pornographic_content",
+        "block_shopping_content",
+        "block_social_content",
+        "block_streaming_content",
+        "block_violent_content",
+        "safe_search_enabled",
+        "youtube_restricted",
+    }
+)
+
+
+def _validate_profile_content_filters(filters: object) -> Dict[str, bool]:
+    """Validate a content-filter mapping and return a fresh copy of it.
+
+    Args:
+        filters: The caller's flag name -> state mapping.
+
+    Returns:
+        A new plain dict with the same entries; the input is never mutated.
+
+    Raises:
+        EeroValidationException: If ``filters`` is not a mapping, is empty,
+            names flags outside `PROFILE_CONTENT_FILTER_FLAGS` (all are
+            reported at once), or has a value that is not a ``bool``.
+    """
+    if not isinstance(filters, Mapping):
+        raise EeroValidationException("filters", "must be a mapping of flag name to bool")
+    if not filters:
+        raise EeroValidationException("filters", "must name at least one flag")
+    unknown = sorted(repr(key) for key in filters if key not in PROFILE_CONTENT_FILTER_FLAGS)
+    if unknown:
+        raise EeroValidationException(
+            "filters",
+            f"unknown flag(s) {', '.join(unknown)}; "
+            f"must be among {sorted(PROFILE_CONTENT_FILTER_FLAGS)}",
+        )
+    for key, value in filters.items():
+        require_bool(f"filters[{key!r}]", value)
+    return dict(filters)
 
 
 def _payload(required: Dict[str, Any], **optional: Any) -> Dict[str, Any]:
@@ -75,7 +132,8 @@ class DnsPoliciesAPI(AuthenticatedAPI):
 
     Manages the advanced content filter, network- and profile-level domain
     allow/block lists, per-profile blocked applications, and the
-    network-level ad-block and malware switches. All methods
+    network-level ad-block and malware switches, and per-profile
+    content-category filters. All methods
     return raw, unmodified JSON responses from the Eero Cloud API.
     Response format: {"meta": {...}, "data": {...}}
     """
@@ -130,6 +188,23 @@ class DnsPoliciesAPI(AuthenticatedAPI):
             id_from_url(profile_id),
             prefix="dns_policies/profiles",
             suffix="/applications/blocked",
+        )
+
+    def _profile_dns_policies_url(self, network_id: str, profile_id: str) -> str:
+        """Resolve a profile's DNS-policy resource URL.
+
+        See `_profile_applications_url` for why ``profile_id`` is first
+        normalised to its trailing id via ``id_from_url``.
+
+        Args:
+            network_id: ID of the network the profile belongs to.
+            profile_id: The profile's bare ID, path, or absolute URL.
+
+        Returns:
+            The absolute URL of the profile's DNS-policy resource.
+        """
+        return resolve_nested_url(
+            network_id, id_from_url(profile_id), prefix="dns_policies/profiles"
         )
 
     async def get_advanced_content_filter(
@@ -553,6 +628,105 @@ class DnsPoliciesAPI(AuthenticatedAPI):
         warn_uncharacterised_write(_LOGGER, "set blocked applications for profile on network")
         return await self.put(url, auth_token=auth_token, json={"applications": applications})
 
+    async def get_profile_dns_policies(self, network_id: str, profile_id: str) -> Dict[str, Any]:
+        """Get a profile's complete DNS-policy settings.
+
+        GETs ``networks/{id}/dns_policies/profiles/{profile}``. Live-verified
+        on 2026-12-01 on one network without Eero Plus (200, one empty
+        profile). The response carries both generations of the content-category flags: the
+        legacy four under ``data.dns_policies`` and the ten unified flags under
+        ``data.unified_content_filters.dns_policies``, plus the profile's
+        advanced allow/block lists, ad-block settings and blocked
+        applications. This is the read-back for `set_profile_content_filters`.
+
+        Args:
+            network_id: ID of the network the profile belongs to.
+            profile_id: The profile's bare ID, path, or absolute URL.
+
+        Returns:
+            Raw API response: {"meta": {...}, "data": {"dns_policies": {...},
+            "unified_content_filters": {"is_content_filters_set": bool,
+            "dns_policies": {...}}, "advanced_content_filters": {...},
+            "ad_block_settings": {...}, "blocked_applications": [...], ...}}
+
+        Raises:
+            EeroAuthenticationException: If not authenticated
+            EeroValidationException: If ``profile_id`` is not a valid profile
+                reference
+            EeroAPIException: If the API returns an error
+        """
+        auth_token = await self._auth_api.get_auth_token()
+        if not auth_token:
+            raise EeroAuthenticationException("Not authenticated")
+
+        url = self._profile_dns_policies_url(network_id, profile_id)
+        _LOGGER.debug("Getting DNS policies for profile %s in network %s", profile_id, network_id)
+        return await self.get(url, auth_token=auth_token)
+
+    async def set_profile_content_filters(
+        self, network_id: str, profile_id: str, filters: Mapping[str, bool]
+    ) -> Dict[str, Any]:
+        """Set content-category filters for a profile - returns raw Eero API response.
+
+        POSTs a flat JSON object of booleans (for example
+        ``{"block_gaming_content": true}``) to
+        ``networks/{id}/dns_policies/profiles/{profile}``. Only the supplied
+        flags are sent; the others are assumed to be left as they are. Keys
+        must be in `PROFILE_CONTENT_FILTER_FLAGS` and values must be ``bool``:
+        the API discards unknown keys with a 200, so both are checked
+        client-side before any request.
+
+        This path is a literal sub-path of the network URL that no envelope
+        publishes as a link.
+
+        .. warning::
+            This write has not been confirmed against a live network: the
+            request shape follows a reported measurement and has not been
+            verified by the maintainer. It is a premium (Eero Plus / Eero
+            Secure) feature and applies only when the network's DNS-policy
+            subsystem is enabled (``premium_dns.dns_policies_enabled`` on
+            `get_network`). ``capabilities.<name>.capable`` (for example
+            ``capabilities.unified_content_filters.capable`` or
+            ``capabilities.premium.capable``) only means the feature is
+            available, not that it is on, and is not the same as
+            ``premium_dns.dns_policies_enabled``. With the subsystem off the
+            API may refuse the write or return 200 and change nothing, so a
+            200 proves nothing. Whether this write restarts any node has not
+            been characterised; DNS writes on this API restart the mesh. Read
+            `get_profile_dns_policies` first, compare against
+            ``data.unified_content_filters.dns_policies``, send only the flags
+            that differ, read back afterwards, and never retry a failed write
+            in a loop.
+
+        Args:
+            network_id: ID of the network the profile belongs to.
+            profile_id: The profile's bare ID, path, or absolute URL.
+            filters: Flag name -> desired state, one or more of
+                `PROFILE_CONTENT_FILTER_FLAGS`. Not mutated.
+
+        Returns:
+            Raw API response: {"meta": {...}, "data": {...}}
+
+        Raises:
+            EeroValidationException: If ``filters`` is not a mapping, is
+                empty, names an unknown flag, or has a non-bool value, or if
+                ``profile_id`` or ``network_id`` is invalid
+            EeroAuthenticationException: If not authenticated
+            EeroPremiumRequiredException: If the API reports that premium
+                (Eero Plus/Secure) is required; the API may instead return 200
+                and change nothing, so read back to confirm
+            EeroAPIException: If the API returns an error
+        """
+        body = _validate_profile_content_filters(filters)
+
+        auth_token = await self._auth_api.get_auth_token()
+        if not auth_token:
+            raise EeroAuthenticationException("Not authenticated")
+
+        url = self._profile_dns_policies_url(network_id, profile_id)
+        warn_uncharacterised_write(_LOGGER, "set content filters for profile on network")
+        return await self.post(url, auth_token=auth_token, json=body)
+
     def _profile_paths(self, network_id: str, profiles: List[str]) -> List[str]:
         """Normalise profile references to host-relative profile paths.
 
@@ -606,8 +780,9 @@ class DnsPoliciesAPI(AuthenticatedAPI):
         .. warning::
             This write has not been confirmed against a live network, and it
             is a premium (Eero Plus / Eero Secure) feature. ``capable: true``
-            in the network's ``premium_dns`` block alone does not mean the
-            DNS-policy subsystem is enabled. Follow the read-compare-skip
+            under the network's ``capabilities`` does not mean the
+            DNS-policy subsystem is enabled
+            (``premium_dns.dns_policies_enabled``). Follow the read-compare-skip
             discipline: read `get_network` (``premium_dns``) first, and only
             issue this write when the stored state differs from the desired
             one. Never retry a failed write in a loop.
@@ -712,8 +887,9 @@ class DnsPoliciesAPI(AuthenticatedAPI):
         .. warning::
             This write has not been confirmed against a live network, and it
             is a premium (Eero Plus / Eero Secure) feature. ``capable: true``
-            in the network's ``premium_dns`` block alone does not mean the
-            DNS-policy subsystem is enabled. Follow the read-compare-skip
+            under the network's ``capabilities`` does not mean the
+            DNS-policy subsystem is enabled
+            (``premium_dns.dns_policies_enabled``). Follow the read-compare-skip
             discipline: read `get_network` (``premium_dns``) first, and only
             issue this write when the stored state differs from the desired
             one. Never retry a failed write in a loop.

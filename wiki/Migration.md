@@ -462,7 +462,7 @@ ones (`set_led`, `set_led_brightness`, `set_guest_network`, `set_guest_password`
 | Thread writes | `SecurityAPI.set_thread` wrote a `thread` field the settings endpoint ignores | `set_thread_enabled(enabled)` (JSON `{"enabled": bool}`), `update_thread(*, thread_enable=, enable_credential_syncing=)`, `regenerate_thread_credentials()` (`""` POST) — all to the literal `networks/{id}/thread` path |
 | `get_backup_network` / `get_backup_status` / `set_backup_network` / `configure_backup_network` | Fields (`phone_number`) the API never declared | **Removed.** `get_backup_internet()`, `set_backup_internet(enabled)` (JSON `{"backup_internet_enabled": bool}`), `get_cellular_backup_usage()`, `get_cellular_backup_events()` |
 | `get_profile_schedule` / `set_profile_schedule(time_blocks)` | Wrote a `schedule` array onto the profile — not a profile field | **Removed.** Schedules are sub-resources: `get_schedules(profile_id)` (read from the profile resource; the schedules collection GET returns 404), `create_schedule(profile_id, *, name, days, start, end, enabled=True)`, `update_schedule(schedule, *, ...)`, `delete_schedule(schedule)` (both take the pause's own path/URL or an element from `get_schedules`), `clear_profile_schedule(profile_id)` (one DELETE per pause, returns a list of responses). `enable_bedtime` / `set_weekday_bedtime` / `set_weekend_bedtime` now create one pause each |
-| `update_profile_content_filter` / `update_profile_block_list` / `get_blocked_applications` / `set_blocked_applications` | Wrote fields a profile does not have — silent no-ops | **Removed.** Use the DNS-policies family (below) |
+| `update_profile_content_filter` / `update_profile_block_list` / `get_blocked_applications` / `set_blocked_applications` | Wrote fields a profile does not have — silent no-ops | **Removed.** Use the DNS-policies family (below); content-category flags are `get_profile_dns_policies` / `set_profile_content_filters` |
 | `DevicesAPI.*(network_id, device_id, ...)` | Parameter named `device_id` | Parameter named `mac`; positional calls unaffected. `EeroClient` wrappers keep `device_id` |
 | `set_device_nickname` / `pause_device` | 2.3 JSON PUT (verified) | Unchanged — still the verified 2.3 write. New alongside it: `update_device_via_link(device_id, *, nickname=, paused=, profile=)` — a JSON PUT of those fields to the device's own URL on the default version, **unverified**; prefer the two verified methods for nickname/pause |
 | `update_reservation(reservation_id, data)` / `update_forward(forward_id, data)` | Built the URL from `network_id` + ID | Domain signatures are now `update_reservation(reservation, data, *, network=None)` / `update_forward(forward, data, *, network=None)` — `reservation` / `forward` may be a bare ID (then `network=` is required), the resource's path/URL, or its envelope. `EeroClient` wrappers keep `(id, data, network_id=None)` |
@@ -513,6 +513,16 @@ await client.block_domain_for_profiles("example.com", profiles=["<profile-id>"])
 await client.block_domain_for_profiles("example.com", profiles=["<profile-id>"], is_delete=True)  # remove
 await client.set_profile_blocked_applications("<profile-id>", ["<app-id>"])
 apps = await client.get_dns_policy_applications("<profile-id>")
+
+# Content-category flags — read first, send only the flags that differ, read back
+# (uncharacterised write; needs Eero Plus and premium_dns.dns_policies_enabled)
+want = {"safe_search_enabled": True}
+current = await client.get_profile_dns_policies("<profile-id>")
+flags = current["data"]["unified_content_filters"]["dns_policies"]
+diff = {k: v for k, v in want.items() if flags.get(k) is not v}
+if diff:  # skip the write entirely when nothing differs
+    await client.set_profile_content_filters("<profile-id>", diff)
+    after = await client.get_profile_dns_policies("<profile-id>")  # a 200 alone proves nothing
 ```
 
 Every method in every new family is listed with verb, path, and verified/unverified status in

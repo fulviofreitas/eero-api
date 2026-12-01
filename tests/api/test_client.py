@@ -3124,6 +3124,8 @@ PHASE4_DOMAIN_CALL_SHAPES = [
     ),
     ("dns_policies.get_profile_applications", ("net", "profile"), {}),
     ("dns_policies.set_profile_blocked_applications", ("net", "profile", []), {}),
+    ("dns_policies.get_profile_dns_policies", ("net", "profile"), {}),
+    ("dns_policies.set_profile_content_filters", ("net", "profile", {}), {}),
     ("members.get_members", ("net",), {"parent": _PLACEHOLDER_PARENT}),
     ("members.get_invites", ("net",), {}),
     ("members.create_invite", ("net",), {"role": "admin"}),
@@ -3240,6 +3242,8 @@ PHASE4_WRAPPERS = {
     "block_domain_for_profiles": "dns_policies.block_domain_for_profiles",
     "get_dns_policy_applications": "dns_policies.get_profile_applications",
     "set_profile_blocked_applications": "dns_policies.set_profile_blocked_applications",
+    "get_profile_dns_policies": "dns_policies.get_profile_dns_policies",
+    "set_profile_content_filters": "dns_policies.set_profile_content_filters",
     "get_members": "members.get_members",
     "get_invites": "members.get_invites",
     "create_invite": "members.create_invite",
@@ -4402,6 +4406,176 @@ class TestNetworkDnsPolicyWrappers:
             "/networks/network_123/dns_policies/network"
         )
         assert mock_session.request.call_args.kwargs["json"] == {"block_malware": False}
+
+
+class TestNetworkCacheKeyNormalisation:
+    """The network cache is keyed on the bare id, whatever spelling the caller used."""
+
+    PATH = "/2.2/networks/n1"
+
+    @pytest.fixture
+    def client(self, mock_session):
+        """A client whose network read is stubbed to count fetches."""
+        client = EeroClient(session=mock_session)
+        client._api.networks.get_network = AsyncMock(return_value={"data": {"url": self.PATH}})
+        return client
+
+    async def test_read_by_bare_id_then_write_by_path_refetches(self, client):
+        """A write naming the path evicts the entry cached under the bare id."""
+        await client.get_network("n1")
+        await client.get_network("n1")
+        assert client._api.networks.get_network.await_count == 1
+
+        client._invalidate_network_cache(self.PATH)
+
+        await client.get_network("n1")
+        assert client._api.networks.get_network.await_count == 2
+
+    async def test_read_by_path_then_write_by_bare_id_refetches(self, client):
+        """A write naming the bare id evicts the entry cached under the path."""
+        await client.get_network(self.PATH)
+        await client.get_network(self.PATH)
+        assert client._api.networks.get_network.await_count == 1
+
+        client._invalidate_network_cache("n1")
+
+        await client.get_network(self.PATH)
+        assert client._api.networks.get_network.await_count == 2
+
+    async def test_spellings_share_one_entry(self, client):
+        """Reads under either spelling hit one cache entry."""
+        await client.get_network("n1")
+        await client.get_network(self.PATH)
+
+        assert client._api.networks.get_network.await_count == 1
+        assert list(client._cache["network"]) == ["n1"]
+
+    @pytest.mark.parametrize("spelling", ["n1", PATH, "https://api-user.e2ro.com/2.2/networks/n1"])
+    async def test_parent_kwargs_find_the_envelope_for_every_spelling(self, client, spelling):
+        """_network_parent_kwargs resolves the cached envelope for any spelling."""
+        await client.get_network("n1")
+
+        assert client._network_parent_kwargs(spelling) == {"parent": {"data": {"url": self.PATH}}}
+
+    def test_parent_kwargs_empty_when_nothing_cached(self, client):
+        """No cached envelope means no parent kwarg."""
+        assert client._network_parent_kwargs(self.PATH) == {}
+
+
+class TestProfileContentFilterWrappers:
+    """EeroClient.get_profile_dns_policies and EeroClient.set_profile_content_filters."""
+
+    @pytest.fixture
+    def seeded(self, wrapper_client):
+        """A client with a network, two profiles of it, a profiles list and another network's profile."""
+        _seed_cached_network(wrapper_client)
+        _seed(wrapper_client, "profiles", "network_123_profile_1")
+        _seed(wrapper_client, "profiles", "network_123_profile_2")
+        _seed(wrapper_client, "profiles", "network_123_profiles", [])
+        _seed(wrapper_client, "profiles", "other_net_profile_1")
+        return wrapper_client
+
+    async def test_read_forwards_and_touches_no_cache(self, seeded):
+        """The read forwards the resolved network and profile and evicts nothing."""
+        stub = _stub_domain(seeded, "dns_policies.get_profile_dns_policies")
+
+        result = await seeded.get_profile_dns_policies("profile_1")
+
+        assert result == _DOMAIN_ENVELOPE
+        stub.assert_awaited_once_with("network_123", "profile_1")
+        assert "network_123" in seeded._cache["network"]
+        assert len(seeded._cache["profiles"]) == 4
+
+    async def test_read_honours_explicit_network_id(self, seeded):
+        """An explicit network id wins over the preferred one."""
+        stub = _stub_domain(seeded, "dns_policies.get_profile_dns_policies")
+
+        await seeded.get_profile_dns_policies("profile_1", network_id="other_net")
+
+        stub.assert_awaited_once_with("other_net", "profile_1")
+
+    async def test_write_forwards_and_evicts_profile_list_and_network(self, seeded):
+        """The write forwards the caller's mapping, then evicts the profile, list and network."""
+        stub = _stub_domain(seeded, "dns_policies.set_profile_content_filters")
+        filters = {"safe_search_enabled": True}
+
+        result = await seeded.set_profile_content_filters("profile_1", filters)
+
+        assert result == _DOMAIN_ENVELOPE
+        stub.assert_awaited_once_with("network_123", "profile_1", filters)
+        assert stub.await_args.args[2] is filters
+        assert "network_123" not in seeded._cache["network"]
+        assert set(seeded._cache["profiles"]) == {
+            "network_123_profile_2",
+            "other_net_profile_1",
+        }
+
+    async def test_write_honours_explicit_network_id(self, seeded):
+        """An explicit network id is forwarded to the domain method."""
+        stub = _stub_domain(seeded, "dns_policies.set_profile_content_filters")
+
+        await seeded.set_profile_content_filters(
+            "profile_1", {"block_gaming_content": False}, network_id="other_net"
+        )
+
+        stub.assert_awaited_once_with("other_net", "profile_1", {"block_gaming_content": False})
+
+    @pytest.mark.parametrize(
+        "error",
+        [EeroPremiumRequiredException("DNS policies"), EeroValidationException("filters", "bad")],
+        ids=["premium", "validation"],
+    )
+    async def test_write_error_propagates_and_still_invalidates_the_cache(self, seeded, error):
+        """A failing write surfaces its error and still evicts the profile and network."""
+        stub = _stub_domain(seeded, "dns_policies.set_profile_content_filters")
+        stub.side_effect = error
+
+        with pytest.raises(type(error)):
+            await seeded.set_profile_content_filters("profile_1", {"safe_search_enabled": True})
+
+        stub.assert_awaited_once()
+        assert "network_123" not in seeded._cache["network"]
+        assert set(seeded._cache["profiles"]) == {
+            "network_123_profile_2",
+            "other_net_profile_1",
+        }
+
+    async def test_timeout_after_applied_write_does_not_leave_stale_cache(self, seeded):
+        """A timeout is not retried, propagates, and evicts the caches."""
+        stub = _stub_domain(seeded, "dns_policies.set_profile_content_filters")
+        stub.side_effect = asyncio.TimeoutError()
+
+        with pytest.raises(asyncio.TimeoutError):
+            await seeded.set_profile_content_filters("profile_1", {"safe_search_enabled": True})
+
+        assert stub.await_count == 1
+        assert "network_123" not in seeded._cache["network"]
+        assert "network_123_profile_1" not in seeded._cache["profiles"]
+
+    async def test_write_does_not_auto_discover_a_network(self, wrapper_client):
+        """With no preferred network the wrappers raise rather than auto-discover."""
+        wrapper_client._preferred_network_id = None
+        stub = _stub_domain(wrapper_client, "dns_policies.set_profile_content_filters")
+
+        with pytest.raises(EeroException):
+            await wrapper_client.set_profile_content_filters(
+                "profile_1", {"safe_search_enabled": True}
+            )
+
+        stub.assert_not_awaited()
+
+    async def test_write_real_domain_posts_flat_body(self, real_domain_client, mock_session):
+        """The real domain method posts the flat body to the profile's dns_policies URL."""
+        mock_session.request.return_value = create_mock_response(200, {"meta": {"code": 200}})
+
+        await real_domain_client.set_profile_content_filters(
+            "profile_1", {"youtube_restricted": True}
+        )
+
+        call_args = mock_session.request.call_args
+        assert call_args.args[0] == "POST"
+        assert call_args.args[1].endswith("/networks/network_123/dns_policies/profiles/profile_1")
+        assert call_args.kwargs["json"] == {"youtube_restricted": True}
 
 
 class TestEeroClientGetAccount:
