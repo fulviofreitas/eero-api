@@ -334,8 +334,10 @@ priority endpoint; use [SQM](#sqm--qos) for bandwidth control.
 
 ## Profiles
 
-A profile has exactly four fields — `devices`, `name`, `paused`, `url`. Content filtering,
-block lists, and blocked applications are not profile fields; they live in the
+A profile write body carries exactly four fields — `devices`, `name`, `paused`, `url` (a read
+also returns read-only fields such as `schedule`, `premium_dns` and `unified_content_filters`).
+Content filtering, block lists, and blocked applications are not writable profile fields; they
+live in the
 [DNS policies](#dns-policies-content-filtering) family.
 
 ```python
@@ -543,10 +545,10 @@ await client.disable_ddns(network_id=None)
 
 A premium (Eero Plus / Eero Secure) feature. This family owns content filtering, domain
 allow/block lists, and per-profile application blocking — the former profile-level methods for
-these were removed because a profile has no such fields. Two reads are verified
-(`get_advanced_content_filter`, `get_dns_policy_applications`); every write is unverified and
-logs the warning. Removal on the list endpoints is expressed with `is_delete=True` on the same
-PUT — there is no DELETE verb.
+these were removed because a profile has no such fields. Three reads are verified
+(`get_advanced_content_filter`, `get_dns_policy_applications`, `get_profile_dns_policies`);
+every write is unverified and logs the warning. Removal on the list endpoints is expressed with
+`is_delete=True` on the same PUT — there is no DELETE verb.
 
 ```python
 lists = await client.get_advanced_content_filter(network_id=None)   # data: allowed_list / blocked_list
@@ -570,8 +572,8 @@ await client.set_profile_blocked_applications("<profile-id>", ["<app-id>"], netw
 
 Two network-level switches. Both are premium (`EeroPremiumRequiredException` without Eero Secure)
 and unverified, so they log the warning; read the current state first and skip the write when it
-already matches. `capable: true` in the network's `premium_dns` alone does not mean the subsystem
-is enabled.
+already matches. `capabilities.<name>.capable` on the network only means a feature is available;
+the DNS-policy subsystem is on only when the network's `premium_dns.dns_policies_enabled` is true.
 
 ```python
 # POST {"enable": bool} to dns_policies/adblock
@@ -590,11 +592,52 @@ unknown keys with a 200. `set_network_ad_block` drops the network's cache entry 
 `profiles` is given, every cached profile of that network; `set_network_block_malware` drops the
 network's cache entry.
 
-**Not exposed:** the other network- and profile-level DNS-policy *settings* (the remaining boolean
-content category toggles such as `safe_search_enabled`). Neither the network envelope's
-`premium_dns` field nor its `resources` object, nor a profile's own `premium_dns` / `resources`,
-carries a URL for those endpoints, so the SDK has no link to follow and deliberately does not
-guess one.
+### Profile content filters
+
+A profile's content-category flags (`safe_search_enabled`, `youtube_restricted`,
+`block_gaming_content`, ...) live at `dns_policies/profiles/{profile}`, a literal sub-path of the
+network URL that no envelope publishes as a link.
+
+`get_profile_dns_policies` is a verified read (live-verified on 2026-12-01 on one network
+without Eero Plus). `data` carries `zscaler_location_enabled`, `dns_provider`, the legacy four
+flags under `dns_policies` (`block_pornographic_content`, `block_illegal_content`,
+`block_violent_content`, `safe_search_enabled`), `advanced_content_filters`,
+`ad_block_settings`, `blocked_applications`, and `unified_content_filters` —
+`is_content_filters_set` plus the ten flags under `unified_content_filters.dns_policies`.
+
+`set_profile_content_filters` POSTs a flat JSON object of booleans and sends only the flags you
+pass. Keys must be in `PROFILE_CONTENT_FILTER_FLAGS` (`from eero.api.dns_policies import
+PROFILE_CONTENT_FILTER_FLAGS`) and values must be `bool`; an empty mapping, an unknown flag or a
+non-bool value raises `EeroValidationException` before any request, because the API discards
+unknown keys with a 200. It is an unverified write and logs the warning: the request shape
+follows a reported measurement; not yet verified by the maintainer.
+
+- **Premium.** May raise `EeroPremiumRequiredException` if the API reports premium is required,
+  or may return 200 and change nothing; read back to confirm.
+- **Capable is not enabled.** The write applies only when the network's DNS-policy subsystem is
+  on (`premium_dns.dns_policies_enabled` on `get_network`). `capabilities.<name>.capable` (for
+  example `capabilities.unified_content_filters.capable` or `capabilities.premium.capable`)
+  only means the feature is available.
+- **A 200 proves nothing.** With the subsystem off, the API may refuse the write or return 200
+  and change nothing. Verify with a read-back.
+- **Side effects uncharacterised.** Whether this write restarts any node is unknown; DNS writes
+  on this API restart the mesh. Never retry a failed write in a loop.
+- **Cache.** `EeroClient.set_profile_content_filters` drops the cached profile, the network's
+  profiles list and the cached network. `get_profile_dns_policies` is not cached.
+
+```python
+# Read, compare, send only the flags that differ, read back
+want = {"safe_search_enabled": True, "youtube_restricted": True}
+current = (await client.get_profile_dns_policies("<profile-id>", network_id=None))["data"]
+flags = current["unified_content_filters"]["dns_policies"]
+diff = {k: v for k, v in want.items() if flags.get(k) is not v}
+if diff:
+    await client.set_profile_content_filters("<profile-id>", diff, network_id=None)  # unverified; logs the WARNING
+    after = await client.get_profile_dns_policies("<profile-id>", network_id=None)    # a 200 alone proves nothing
+```
+
+**Not exposed:** network-level DNS-policy settings other than `block_malware` on
+`dns_policies/network`.
 
 ### Subnet content filters
 

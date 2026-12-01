@@ -168,6 +168,8 @@ _PARAM_OVERRIDES = {
     # A bare schedule id is refused (it cannot name its network and profile).
     ("update_schedule", "schedule"): "/2.2/networks/net/profiles/p1/schedules/s1",
     ("delete_schedule", "schedule"): "/2.2/networks/net/profiles/p1/schedules/s1",
+    # A non-empty, known flag; `{}` is rejected before the warning.
+    ("set_profile_content_filters", "filters"): {"safe_search_enabled": True},
 }
 
 # Per-(method name, parameter name) values forced onto the call even though
