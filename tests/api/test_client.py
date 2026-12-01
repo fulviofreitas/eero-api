@@ -4408,6 +4408,60 @@ class TestNetworkDnsPolicyWrappers:
         assert mock_session.request.call_args.kwargs["json"] == {"block_malware": False}
 
 
+class TestNetworkCacheKeyNormalisation:
+    """The network cache is keyed on the bare id, whatever spelling the caller used."""
+
+    PATH = "/2.2/networks/n1"
+
+    @pytest.fixture
+    def client(self, mock_session):
+        """A client whose network read is stubbed to count fetches."""
+        client = EeroClient(session=mock_session)
+        client._api.networks.get_network = AsyncMock(return_value={"data": {"url": self.PATH}})
+        return client
+
+    async def test_read_by_bare_id_then_write_by_path_refetches(self, client):
+        """A write naming the path evicts the entry cached under the bare id."""
+        await client.get_network("n1")
+        await client.get_network("n1")
+        assert client._api.networks.get_network.await_count == 1
+
+        client._invalidate_network_cache(self.PATH)
+
+        await client.get_network("n1")
+        assert client._api.networks.get_network.await_count == 2
+
+    async def test_read_by_path_then_write_by_bare_id_refetches(self, client):
+        """A write naming the bare id evicts the entry cached under the path."""
+        await client.get_network(self.PATH)
+        await client.get_network(self.PATH)
+        assert client._api.networks.get_network.await_count == 1
+
+        client._invalidate_network_cache("n1")
+
+        await client.get_network(self.PATH)
+        assert client._api.networks.get_network.await_count == 2
+
+    async def test_spellings_share_one_entry(self, client):
+        """Reads under either spelling hit one cache entry."""
+        await client.get_network("n1")
+        await client.get_network(self.PATH)
+
+        assert client._api.networks.get_network.await_count == 1
+        assert list(client._cache["network"]) == ["n1"]
+
+    @pytest.mark.parametrize("spelling", ["n1", PATH, "https://api-user.e2ro.com/2.2/networks/n1"])
+    async def test_parent_kwargs_find_the_envelope_for_every_spelling(self, client, spelling):
+        """_network_parent_kwargs resolves the cached envelope for any spelling."""
+        await client.get_network("n1")
+
+        assert client._network_parent_kwargs(spelling) == {"parent": {"data": {"url": self.PATH}}}
+
+    def test_parent_kwargs_empty_when_nothing_cached(self, client):
+        """No cached envelope means no parent kwarg."""
+        assert client._network_parent_kwargs(self.PATH) == {}
+
+
 class TestProfileContentFilterWrappers:
     """EeroClient.get_profile_dns_policies and EeroClient.set_profile_content_filters."""
 
@@ -4471,16 +4525,32 @@ class TestProfileContentFilterWrappers:
         [EeroPremiumRequiredException("DNS policies"), EeroValidationException("filters", "bad")],
         ids=["premium", "validation"],
     )
-    async def test_write_error_propagates_and_keeps_the_cache(self, seeded, error):
-        """A failing write surfaces its error and invalidates nothing."""
+    async def test_write_error_propagates_and_still_invalidates_the_cache(self, seeded, error):
+        """A failing write surfaces its error and still evicts the profile and network."""
         stub = _stub_domain(seeded, "dns_policies.set_profile_content_filters")
         stub.side_effect = error
 
         with pytest.raises(type(error)):
             await seeded.set_profile_content_filters("profile_1", {"safe_search_enabled": True})
 
-        assert "network_123" in seeded._cache["network"]
-        assert len(seeded._cache["profiles"]) == 4
+        stub.assert_awaited_once()
+        assert "network_123" not in seeded._cache["network"]
+        assert set(seeded._cache["profiles"]) == {
+            "network_123_profile_2",
+            "other_net_profile_1",
+        }
+
+    async def test_timeout_after_applied_write_does_not_leave_stale_cache(self, seeded):
+        """A timeout is not retried, propagates, and evicts the caches."""
+        stub = _stub_domain(seeded, "dns_policies.set_profile_content_filters")
+        stub.side_effect = asyncio.TimeoutError()
+
+        with pytest.raises(asyncio.TimeoutError):
+            await seeded.set_profile_content_filters("profile_1", {"safe_search_enabled": True})
+
+        assert stub.await_count == 1
+        assert "network_123" not in seeded._cache["network"]
+        assert "network_123_profile_1" not in seeded._cache["profiles"]
 
     async def test_write_does_not_auto_discover_a_network(self, wrapper_client):
         """With no preferred network the wrappers raise rather than auto-discover."""

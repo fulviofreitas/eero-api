@@ -623,7 +623,8 @@ follows a reported measurement; not yet verified by the maintainer.
 - **Side effects uncharacterised.** Whether this write restarts any node is unknown; DNS writes
   on this API restart the mesh. Never retry a failed write in a loop.
 - **Cache.** `EeroClient.set_profile_content_filters` drops the cached profile, the network's
-  profiles list and the cached network. `get_profile_dns_policies` is not cached.
+  profiles list and the cached network, even when the call raises (a timeout can follow an applied
+  write); the exception propagates and nothing is retried. `get_profile_dns_policies` is not cached.
 
 ```python
 # Read, compare, send only the flags that differ, read back

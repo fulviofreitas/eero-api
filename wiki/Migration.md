@@ -516,8 +516,13 @@ apps = await client.get_dns_policy_applications("<profile-id>")
 
 # Content-category flags — read first, send only the flags that differ, read back
 # (uncharacterised write; needs Eero Plus and premium_dns.dns_policies_enabled)
+want = {"safe_search_enabled": True}
 current = await client.get_profile_dns_policies("<profile-id>")
-await client.set_profile_content_filters("<profile-id>", {"safe_search_enabled": True})
+flags = current["data"]["unified_content_filters"]["dns_policies"]
+diff = {k: v for k, v in want.items() if flags.get(k) is not v}
+if diff:  # skip the write entirely when nothing differs
+    await client.set_profile_content_filters("<profile-id>", diff)
+    after = await client.get_profile_dns_policies("<profile-id>")  # a 200 alone proves nothing
 ```
 
 Every method in every new family is listed with verb, path, and verified/unverified status in
