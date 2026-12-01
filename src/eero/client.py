@@ -16,6 +16,7 @@ from aiohttp import ClientSession, ClientTimeout
 from .api import EeroAPI
 from .api._params import require_bool, require_hour, require_non_empty_string
 from .api.base import id_from_url
+from .api.schedule import schedule_owner
 from .const import DEFAULT_ACCEPT_LANGUAGE
 from .exceptions import EeroException
 
@@ -1299,7 +1300,7 @@ class EeroClient:
         """
         network_id = await self._ensure_network_id(network_id)
 
-        cache_key = f"{network_id}_profiles"
+        cache_key = self._profiles_list_cache_key(network_id)
         if not refresh_cache and self._is_cache_valid("profiles", cache_key):
             cached = self._get_from_cache("profiles", cache_key)
             if cached:
@@ -1333,7 +1334,7 @@ class EeroClient:
         """
         network_id = await self._ensure_network_id(network_id)
 
-        cache_key = f"{network_id}_{profile_id}"
+        cache_key = self._profile_cache_key(network_id, profile_id)
         if not refresh_cache and self._is_cache_valid("profiles", cache_key):
             cached = self._get_from_cache("profiles", cache_key)
             if cached:
@@ -1366,23 +1367,41 @@ class EeroClient:
 
         return response
 
+    @staticmethod
+    def _bare_id(value: Any) -> str:
+        """Reduce a bare id, path or absolute URL to its trailing segment.
+
+        Unlike `id_from_url` this never raises: it runs in ``finally`` blocks,
+        where an exception would mask the original one.
+        """
+        if isinstance(value, str) and value:
+            return id_from_url(value)
+        return str(value)
+
+    def _profile_cache_key(self, network_id: str, profile_id: str) -> str:
+        """Key a single profile by bare network and profile ids.
+
+        A caller may pass a bare id, an API path or an absolute URL; all
+        three share one entry, so a write that knows only the bare ids (such
+        as a schedule write) evicts whichever form was read.
+        """
+        return f"{self._bare_id(network_id)}_{self._bare_id(profile_id)}"
+
+    def _profiles_list_cache_key(self, network_id: str) -> str:
+        """Key a network's profiles list by its bare network id."""
+        return f"{self._bare_id(network_id)}_profiles"
+
     def _invalidate_profile_cache(self, network_id: str, profile_id: str) -> None:
         """Invalidate profile-related cache entries."""
         self._cache_epoch += 1
-        cache_key = f"{network_id}_{profile_id}"
-        if cache_key in self._cache.get("profiles", {}):
-            del self._cache["profiles"][cache_key]
-
-        cache_key = f"{network_id}_profiles"
-        if cache_key in self._cache.get("profiles", {}):
-            del self._cache["profiles"][cache_key]
+        profiles = self._cache.get("profiles", {})
+        profiles.pop(self._profile_cache_key(network_id, profile_id), None)
+        profiles.pop(self._profiles_list_cache_key(network_id), None)
 
     def _invalidate_profiles_list_cache(self, network_id: str) -> None:
         """Invalidate the profiles list cache for a network."""
         self._cache_epoch += 1
-        cache_key = f"{network_id}_profiles"
-        if cache_key in self._cache.get("profiles", {}):
-            del self._cache["profiles"][cache_key]
+        self._cache.get("profiles", {}).pop(self._profiles_list_cache_key(network_id), None)
 
     def _invalidate_all_profile_caches(self, network_id: str) -> None:
         """Invalidate every cached profile of a network, and its profiles list.
@@ -1392,7 +1411,7 @@ class EeroClient:
         unknown), so no single-profile entry of that network can be trusted.
         """
         self._cache_epoch += 1
-        prefix = f"{network_id}_"
+        prefix = f"{self._bare_id(network_id)}_"
         profiles = self._cache.get("profiles", {})
         for cache_key in [key for key in profiles if key.startswith(prefix)]:
             del profiles[cache_key]
@@ -2632,7 +2651,14 @@ class EeroClient:
     async def get_schedules(
         self, profile_id: str, network_id: Optional[str] = None
     ) -> Dict[str, Any]:
-        """Get the scheduled pauses for a profile - returns raw Eero API response."""
+        """Get the scheduled pauses for a profile.
+
+        Derived from the profile resource: the schedules collection GET
+        returns 404 (live-verified 2026-12-01), so this returns
+        ``{"meta": ..., "data": <the profile's "schedule" list>}``. Each
+        element has ``url``, ``name``, ``enabled``, ``days``, ``start`` and
+        ``end`` and no ``id``.
+        """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
         return await self._api.schedule.get_schedules(network_id, profile_id)
 
@@ -2649,15 +2675,19 @@ class EeroClient:
     ) -> Dict[str, Any]:
         """Create a scheduled pause for a profile - returns raw Eero API response.
 
-        .. warning::
-            This write has not been verified against a live network. Follow
-            the read-compare-skip discipline: read `get_schedules` first,
-            and do not retry a failed write.
+        Day names may be given in any case; the capitalised form the API
+        requires is sent. The response is the full PROFILE envelope, not the
+        new pause. Live-verified 2026-12-01 (capitalised days; lowercase is
+        refused with 400). Do not retry a failed write in a loop.
         """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
-        return await self._api.schedule.create_schedule(
-            network_id, profile_id, name=name, days=days, start=start, end=end, enabled=enabled
-        )
+        try:
+            return await self._api.schedule.create_schedule(
+                network_id, profile_id, name=name, days=days, start=start, end=end, enabled=enabled
+            )
+        finally:
+            # A timeout can follow a create the server did apply.
+            self._invalidate_profile_cache(network_id, profile_id)
 
     async def update_schedule(
         self,
@@ -2669,33 +2699,65 @@ class EeroClient:
         end: Optional[str] = None,
         enabled: Optional[bool] = None,
     ) -> Dict[str, Any]:
-        """Update a scheduled pause via its own URL - returns raw Eero API response.
+        """Update a scheduled pause - returns raw Eero API response.
+
+        The API's PUT is a full replace (``start``/``end`` required; an
+        omitted ``enabled`` resets the pause to enabled), so this reads the
+        profile, merges the supplied fields over the pause's current
+        ``name``, ``days``, ``start``, ``end`` and ``enabled``, and PUTs all
+        five. The response is the full PROFILE envelope.
 
         .. warning::
-            This write has not been verified against a live network. Follow
-            the read-compare-skip discipline and do not retry on failure.
+            The read-modify-write is not atomic: a concurrent edit made
+            between the read and the write is overwritten. A PUT carrying all
+            five fields has not been sent live (a PUT without ``enabled``
+            was verified 2026-12-01). Do not retry on failure.
 
         Args:
-            schedule: The pause's own path/absolute URL (as returned by
-                `get_schedules`/`create_schedule`), or its cached envelope.
-            name: New name, or ``None`` to omit.
-            days: New days list, or ``None`` to omit.
-            start: New start time, or ``None`` to omit.
-            end: New end time, or ``None`` to omit.
-            enabled: New enabled state, or ``None`` to omit.
+            schedule: The pause's own path/absolute URL (the ``url`` of an
+                element from `get_schedules`), or an element carrying it.
+                The pause is always re-read; cached values are not merged.
+            name: New name, or ``None`` to keep the current one.
+            days: New days (any case), or ``None`` to keep the current ones.
+            start: New start time, or ``None`` to keep it.
+            end: New end time, or ``None`` to keep it.
+            enabled: New enabled state, or ``None`` to keep it.
+
+        Raises:
+            EeroValidationException: If ``schedule`` is not a pause's own
+                path/URL (raised before any request).
+            EeroNotFoundException: If the profile has no pause at that URL.
         """
-        return await self._api.schedule.update_schedule(
-            schedule, name=name, days=days, start=start, end=end, enabled=enabled
-        )
+        # Resolved first so bad input raises unmasked, before any request.
+        owner = schedule_owner(schedule)
+        try:
+            return await self._api.schedule.update_schedule(
+                schedule, name=name, days=days, start=start, end=end, enabled=enabled
+            )
+        finally:
+            # A timeout or 5xx can follow a write the server did apply.
+            self._invalidate_profile_cache(*owner)
 
     async def delete_schedule(self, schedule: Any) -> Dict[str, Any]:
         """Delete a scheduled pause via its own URL - returns raw Eero API response.
 
+        Live-verified 2026-12-01. Only a pause's own URL is accepted; the
+        envelope returned by `create_schedule` / `update_schedule` is the
+        PROFILE and is refused. Invalidates the owning profile's cache.
+
         Args:
-            schedule: The pause's own path/absolute URL, or its cached
-                envelope.
+            schedule: The pause's own path/absolute URL, or an element
+                carrying it.
+
+        Raises:
+            EeroValidationException: If ``schedule`` is not a pause's own
+                path/URL (raised before any request).
         """
-        return await self._api.schedule.delete_schedule(schedule)
+        owner = schedule_owner(schedule)
+        try:
+            return await self._api.schedule.delete_schedule(schedule)
+        finally:
+            self._invalidate_profile_cache(*owner)
 
     async def clear_profile_schedule(
         self, profile_id: str, network_id: Optional[str] = None
@@ -2706,7 +2768,11 @@ class EeroClient:
             A list of the raw API responses from each individual DELETE.
         """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
-        return await self._api.schedule.clear_profile_schedule(network_id, profile_id)
+        try:
+            return await self._api.schedule.clear_profile_schedule(network_id, profile_id)
+        finally:
+            # Deletes already sent stay applied when a later one fails.
+            self._invalidate_profile_cache(network_id, profile_id)
 
     async def enable_bedtime(
         self,
@@ -2718,9 +2784,12 @@ class EeroClient:
     ) -> Dict[str, Any]:
         """Enable bedtime - returns raw Eero API response."""
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
-        return await self._api.schedule.enable_bedtime(
-            network_id, profile_id, start_time, end_time, days
-        )
+        try:
+            return await self._api.schedule.enable_bedtime(
+                network_id, profile_id, start_time, end_time, days
+            )
+        finally:
+            self._invalidate_profile_cache(network_id, profile_id)
 
     async def set_weekday_bedtime(
         self,
@@ -2734,17 +2803,13 @@ class EeroClient:
         """Create a weekday (Monday-Friday) bedtime for a profile - returns raw Eero API response.
 
         This CREATES a new schedule on every call; it does not update an
-        existing one. The day set is ``eero.api.schedule.WEEKDAYS``. The SDK
-        sends lowercase day names, which a read-only probe of existing
-        schedules has seen accepted.
-
-        .. warning::
-            This write has not been confirmed against a live network. How the
-            API handles a partial update of an existing schedule is
-            unverified (#172), so to change an existing bedtime read
-            :meth:`get_schedules` and delete and recreate it rather than rely
-            on :meth:`update_schedule` omitting fields. Never retry a failed
-            write in a loop.
+        existing one. The day set is ``eero.api.schedule.WEEKDAYS``
+        (capitalised names, as the API requires; the create call is
+        live-verified 2026-12-01). To change an existing bedtime use
+        :meth:`update_schedule`, which merges over the current values; note
+        that it is still an uncharacterised write (a non-atomic
+        read-merge-write that logs a warning). Never retry a failed write in
+        a loop.
 
         Args:
             profile_id: ID of the profile
@@ -2764,11 +2829,12 @@ class EeroClient:
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
         # No cached profile envelope is looked up here: only the caller's own.
         parent_kwargs: Dict[str, Any] = {} if parent is None else {"parent": parent}
-        response = await self._api.schedule.set_weekday_bedtime(
-            network_id, profile_id, start_time, end_time, **parent_kwargs
-        )
-        self._invalidate_profile_cache(network_id, profile_id)
-        return response
+        try:
+            return await self._api.schedule.set_weekday_bedtime(
+                network_id, profile_id, start_time, end_time, **parent_kwargs
+            )
+        finally:
+            self._invalidate_profile_cache(network_id, profile_id)
 
     async def set_weekend_bedtime(
         self,
@@ -2782,17 +2848,13 @@ class EeroClient:
         """Create a weekend (Saturday-Sunday) bedtime for a profile - returns raw Eero API response.
 
         This CREATES a new schedule on every call; it does not update an
-        existing one. The day set is ``eero.api.schedule.WEEKEND``. The SDK
-        sends lowercase day names, which a read-only probe of existing
-        schedules has seen accepted.
-
-        .. warning::
-            This write has not been confirmed against a live network. How the
-            API handles a partial update of an existing schedule is
-            unverified (#172), so to change an existing bedtime read
-            :meth:`get_schedules` and delete and recreate it rather than rely
-            on :meth:`update_schedule` omitting fields. Never retry a failed
-            write in a loop.
+        existing one. The day set is ``eero.api.schedule.WEEKEND``
+        (capitalised names, as the API requires; the create call is
+        live-verified 2026-12-01). To change an existing bedtime use
+        :meth:`update_schedule`, which merges over the current values; note
+        that it is still an uncharacterised write (a non-atomic
+        read-merge-write that logs a warning). Never retry a failed write in
+        a loop.
 
         Args:
             profile_id: ID of the profile
@@ -2811,11 +2873,12 @@ class EeroClient:
         """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
         parent_kwargs: Dict[str, Any] = {} if parent is None else {"parent": parent}
-        response = await self._api.schedule.set_weekend_bedtime(
-            network_id, profile_id, start_time, end_time, **parent_kwargs
-        )
-        self._invalidate_profile_cache(network_id, profile_id)
-        return response
+        try:
+            return await self._api.schedule.set_weekend_bedtime(
+                network_id, profile_id, start_time, end_time, **parent_kwargs
+            )
+        finally:
+            self._invalidate_profile_cache(network_id, profile_id)
 
     # ==================== DNS ====================
 

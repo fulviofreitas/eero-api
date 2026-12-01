@@ -215,23 +215,33 @@ facade is the device's MAC address (the domain methods name it `mac`).
 ### Schedules
 
 Scheduled pauses are sub-resources of a profile (`networks/{id}/profiles/{profile}/schedules`).
-Every write is unverified.
+They cannot be read from that collection or from their own URL (both return 404), so
+`get_schedules` reads the profile resource. Day names are capitalised (`Monday` … `Sunday`); the
+SDK accepts any case and sends the capitalised form, and `ALL_DAYS` / `WEEKDAYS` / `WEEKEND` are
+capitalised. `create_schedule` and `delete_schedule` were live-verified on 2026-12-01.
+`update_schedule`'s five-field PUT (including `enabled`) was not sent live, so it is still an
+uncharacterised write and logs the warning. `create_schedule` and `update_schedule`
+return the full profile envelope, not the pause.
 
 | Method | Signature | Returns | Notes |
 |--------|-----------|---------|-------|
-| `get_schedules` | `async def get_schedules(self, profile_id: str, network_id: Optional[str]=None) -> Dict[str, Any]` | `Dict[str, Any]` | `data` is a list |
-| `create_schedule` | `async def create_schedule(self, profile_id: str, *, name: str, days: List[str], start: str, end: str, enabled: bool=True, network_id: Optional[str]=None) -> Dict[str, Any]` | `Dict[str, Any]` | |
-| `update_schedule` | `async def update_schedule(self, schedule: Any, *, name: Optional[str]=None, days: Optional[List[str]]=None, start: Optional[str]=None, end: Optional[str]=None, enabled: Optional[bool]=None) -> Dict[str, Any]` | `Dict[str, Any]` | `schedule` is the pause's own path/URL or envelope; no `network_id` |
-| `delete_schedule` | `async def delete_schedule(self, schedule: Any) -> Dict[str, Any]` | `Dict[str, Any]` | As above |
-| `clear_profile_schedule` | `async def clear_profile_schedule(self, profile_id: str, network_id: Optional[str]=None) -> List[Dict[str, Any]]` | `List[Dict[str, Any]]` | One read + one DELETE per pause; returns every DELETE's envelope |
-| `enable_bedtime` | `async def enable_bedtime(self, profile_id: str, start_time: str, end_time: str, days: Optional[List[str]]=None, network_id: Optional[str]=None) -> Dict[str, Any]` | `Dict[str, Any]` | Creates one pause |
-| `set_weekday_bedtime` | `async def set_weekday_bedtime(self, profile_id: str, start_time: str, end_time: str, network_id: Optional[str]=None, *, parent: Optional[Mapping[str, Any]]=None) -> Dict[str, Any]` | `Dict[str, Any]` | Unverified write; **creates** one new pause on Monday–Friday (lowercase day names, as the SDK sends them) — it does not update an existing one. Invalidates that profile's cache |
-| `set_weekend_bedtime` | `async def set_weekend_bedtime(self, profile_id: str, start_time: str, end_time: str, network_id: Optional[str]=None, *, parent: Optional[Mapping[str, Any]]=None) -> Dict[str, Any]` | `Dict[str, Any]` | Unverified write; **creates** one new pause on Saturday–Sunday. Invalidates that profile's cache |
+| `get_schedules` | `async def get_schedules(self, profile_id: str, network_id: Optional[str]=None) -> Dict[str, Any]` | `Dict[str, Any]` | Verified read: `{"meta", "data"}` where `data` is the profile's `schedule` list (each element has `url`, `name`, `enabled`, `days`, `start`, `end` and no `id`); derived from a GET of the profile resource |
+| `create_schedule` | `async def create_schedule(self, profile_id: str, *, name: str, days: List[str], start: str, end: str, enabled: bool=True, network_id: Optional[str]=None) -> Dict[str, Any]` | `Dict[str, Any]` | Verified write (live-verified 2026-12-01): `days` in any case, sent capitalised (lowercase is refused with 400); the response is the full profile envelope. Invalidates the profile's cache. No node rebooted in that verification (one network, not a guarantee) — never retry in a loop |
+| `update_schedule` | `async def update_schedule(self, schedule: Any, *, name: Optional[str]=None, days: Optional[List[str]]=None, start: Optional[str]=None, end: Optional[str]=None, enabled: Optional[bool]=None) -> Dict[str, Any]` | `Dict[str, Any]` | Reads the profile, merges the supplied fields over the pause's current `name`, `days`, `start`, `end` and `enabled`, and PUTs all five (the API's PUT is a full replace: `start` / `end` are required and an omitted `enabled` re-enables a disabled pause). `schedule` is the pause's own path/URL (the `url` of a `get_schedules` element) or an element carrying it (the profile envelope that `create_schedule` / `update_schedule` return is refused); no `network_id`; raises `EeroNotFoundException` if the profile has no pause at that URL, and `EeroAPIException` (before any PUT) if the current pause lacks a field the caller did not supply. Invalidates the owning profile's cache. **Not atomic** — a concurrent edit between the read and the write is overwritten. Still logs the unverified-write warning: a PUT with name/days/start/end and no `enabled` was verified live on 2026-12-01, but one carrying all five fields was not sent. The response is the full profile envelope |
+| `delete_schedule` | `async def delete_schedule(self, schedule: Any) -> Dict[str, Any]` | `Dict[str, Any]` | Verified write (live-verified 2026-12-01); `schedule` as above (only a pause's own URL; a profile envelope is refused). Invalidates the owning profile's cache |
+| `clear_profile_schedule` | `async def clear_profile_schedule(self, profile_id: str, network_id: Optional[str]=None) -> List[Dict[str, Any]]` | `List[Dict[str, Any]]` | One read (a GET of the profile) + one DELETE per pause; returns every DELETE's envelope. Invalidates the profile's cache |
+| `enable_bedtime` | `async def enable_bedtime(self, profile_id: str, start_time: str, end_time: str, days: Optional[List[str]]=None, network_id: Optional[str]=None) -> Dict[str, Any]` | `Dict[str, Any]` | Creates one pause; verified write (via `create_schedule`). Invalidates the profile's cache |
+| `set_weekday_bedtime` | `async def set_weekday_bedtime(self, profile_id: str, start_time: str, end_time: str, network_id: Optional[str]=None, *, parent: Optional[Mapping[str, Any]]=None) -> Dict[str, Any]` | `Dict[str, Any]` | Verified write (via `create_schedule`; no warning); **creates** one new pause on Monday–Friday (capitalised day names, as the API requires) — it does not update an existing one. Invalidates that profile's cache |
+| `set_weekend_bedtime` | `async def set_weekend_bedtime(self, profile_id: str, start_time: str, end_time: str, network_id: Optional[str]=None, *, parent: Optional[Mapping[str, Any]]=None) -> Dict[str, Any]` | `Dict[str, Any]` | Verified write (via `create_schedule`; no warning); **creates** one new pause on Saturday–Sunday. Invalidates that profile's cache |
 
 > **Note**: `set_weekday_bedtime()` and `set_weekend_bedtime()` always create a new schedule.
-> How the API handles a partial update of an existing schedule is unverified (#172), so to
-> change an existing bedtime, read `get_schedules()` and delete and recreate the pause rather
-> than relying on `update_schedule()` leaving omitted fields untouched.
+> To change an existing bedtime, read `get_schedules()` and call `update_schedule()` with the
+> pause's `url` and only the fields to change: it merges them over the current values and sends
+> the full body, because the API's PUT is a full replace. `update_schedule` is still an
+> uncharacterised write (non-atomic read-merge-write; it logs a warning). Do not assume the
+> pause you want is `data[0]` of `get_schedules()`: select it by a unique key (name, start, end)
+> or diff the `url`s before and after creating it. All schedule writes invalidate the profile's
+> cache even when the call raises; the exception is preserved and nothing is retried.
 
 ### DNS
 
@@ -703,18 +713,18 @@ The device parameter is named `mac` on every method. `parent` = the network enve
 <details>
 <summary>📦 ScheduleAPI (<code>client._api.schedule</code>)</summary>
 
-Scheduled pauses live at `networks/{id}/profiles/{profile}/schedules` (the profile's `schedules` link when `parent` is the profile envelope). Every write is unverified.
+Scheduled pauses live at `networks/{id}/profiles/{profile}/schedules` (the profile's `schedules` link when `parent` is the profile envelope). That collection and each pause's own URL return 404 on GET, so reads go through the profile resource. Day names are capitalised; any case is accepted and normalised. `create_schedule` and `delete_schedule` are live-verified (2026-12-01); `update_schedule` still logs the unverified-write warning (see its row).
 
 | Method | Signature | Request | Status |
 |--------|-----------|---------|--------|
-| `get_schedules` | `async def get_schedules(self, network: str, profile: str, *, parent=None)` | GET the schedules collection | read |
-| `create_schedule` | `async def create_schedule(self, network: str, profile: str, *, name: str, days: List[str], start: str, end: str, enabled: bool=True, parent=None)` | POST JSON to the collection | unverified write |
-| `update_schedule` | `async def update_schedule(self, schedule: Any, *, name: Optional[str]=None, days: Optional[List[str]]=None, start: Optional[str]=None, end: Optional[str]=None, enabled: Optional[bool]=None)` | PUT JSON of the supplied fields to the pause's own URL (`schedule` is a path/URL or envelope) | unverified write |
-| `delete_schedule` | `async def delete_schedule(self, schedule: Any)` | DELETE the pause's own URL | unverified write |
-| `clear_profile_schedule` | `async def clear_profile_schedule(self, network: str, profile: str, *, parent=None) -> List[Dict[str, Any]]` | one GET + one DELETE per pause | unverified write; never retried |
-| `enable_bedtime` | `async def enable_bedtime(self, network: str, profile: str, start_time: str, end_time: str, days: Optional[List[str]]=None, *, parent=None)` | one `create_schedule` | unverified write |
-| `set_weekday_bedtime` | `async def set_weekday_bedtime(self, network: str, profile: str, start_time: str, end_time: str, *, parent=None)` | one `create_schedule` (Mon–Fri) | unverified write; creates a new pause, never updates one |
-| `set_weekend_bedtime` | `async def set_weekend_bedtime(self, network: str, profile: str, start_time: str, end_time: str, *, parent=None)` | one `create_schedule` (Sat–Sun) | unverified write; creates a new pause, never updates one |
+| `get_schedules` | `async def get_schedules(self, network: str, profile: str, *, parent=None)` | GET the profile resource; returns `{"meta", "data"}` with `data` the profile's `schedule` list (the schedules collection GET returns 404) | verified read |
+| `create_schedule` | `async def create_schedule(self, network: str, profile: str, *, name: str, days: List[str], start: str, end: str, enabled: bool=True, parent=None)` | POST JSON to the collection (capitalised days); the response is the full profile envelope | verified write (live-verified 2026-12-01) |
+| `update_schedule` | `async def update_schedule(self, schedule: Any, *, name: Optional[str]=None, days: Optional[List[str]]=None, start: Optional[str]=None, end: Optional[str]=None, enabled: Optional[bool]=None)` | GET the profile, merge the supplied fields over the pause's current `name`, `days`, `start`, `end`, `enabled`, then PUT all five to the pause's own URL (`schedule` is a path/URL or a `get_schedules` element); the response is the full profile envelope. Not atomic — a concurrent edit between the read and the write is overwritten | unverified write (the PUT without `enabled` was live-verified 2026-12-01; one with all five fields was not sent) |
+| `delete_schedule` | `async def delete_schedule(self, schedule: Any)` | DELETE the pause's own URL | verified write (live-verified 2026-12-01) |
+| `clear_profile_schedule` | `async def clear_profile_schedule(self, network: str, profile: str, *, parent=None) -> List[Dict[str, Any]]` | one GET (of the profile) + one DELETE per pause | verified write (each DELETE live-verified 2026-12-01); never retried |
+| `enable_bedtime` | `async def enable_bedtime(self, network: str, profile: str, start_time: str, end_time: str, days: Optional[List[str]]=None, *, parent=None)` | one `create_schedule` | verified write |
+| `set_weekday_bedtime` | `async def set_weekday_bedtime(self, network: str, profile: str, start_time: str, end_time: str, *, parent=None)` | one `create_schedule` (Mon–Fri) | verified write; creates a new pause, never updates one |
+| `set_weekend_bedtime` | `async def set_weekend_bedtime(self, network: str, profile: str, start_time: str, end_time: str, *, parent=None)` | one `create_schedule` (Sat–Sun) | verified write; creates a new pause, never updates one |
 
 </details>
 
