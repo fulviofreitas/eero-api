@@ -217,7 +217,10 @@ jobs:
   notify-downstream:
     name: 🔔 Notify ${{ matrix.repo }}
     runs-on: ubuntu-latest
-    needs: [release]
+    timeout-minutes: 5
+    # Wait for the PyPI upload so a downstream Renovate run triggered by the
+    # dispatch can resolve the new version (targets still wait for indexing).
+    needs: [release, publish-pypi]
     if: |
       success() &&
       needs.release.outputs.released == 'true' &&
@@ -227,9 +230,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Each target's renovate.yml must listen for repository_dispatch type
+        # eero-api-dependency-update-available, and the Renovate GitHub App
+        # must be installed on it (the job mints a token scoped to the target).
         repo:
           - eero-prometheus-exporter
           - eeroctl
+          - eero-ui
 
     permissions:
       contents: read
@@ -237,6 +244,8 @@ jobs:
     steps:
       - name: 📥 Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: 🔔 Notify ${{ matrix.repo }}
         uses: fulviofreitas/workflow-arsenal/.github/actions/notify-downstream@7fcefdc57681a54229f0ae2c846f13d47e436e19 # v1.0.0
