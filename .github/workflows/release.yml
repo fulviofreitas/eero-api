@@ -237,6 +237,7 @@ jobs:
           - eero-prometheus-exporter
           - eeroctl
           - eero-ui
+          - homeassistant-eero
 
     permissions:
       contents: read
