@@ -81,9 +81,13 @@ class TestEeroClientInit:
         """Test that cache has proper structure."""
         client = EeroClient()
 
-        expected_keys = ["account", "networks", "network", "eeros", "devices", "profiles"]
-        for key in expected_keys:
-            assert key in client._cache
+        for key in ["network", "eeros", "devices", "profiles"]:
+            assert client._cache[key] == {}
+        # Single-entry sections are absent until something is stored in them.
+        for key in ["account", "networks"]:
+            assert key not in client._cache
+            assert client._is_cache_valid(key) is False
+            assert client._get_from_cache(key) is None
 
     def test_default_user_agent(self):
         """The default client sends the current-app-version User-Agent (#135)."""
@@ -229,7 +233,9 @@ class TestEeroClientCache:
 
         client.clear_cache()
 
-        assert client._cache["networks"]["data"] is None
+        assert "networks" not in client._cache
+        assert client._is_cache_valid("networks") is False
+        assert client._get_from_cache("networks") is None
         assert client._cache["network"] == {}
 
 
@@ -2228,12 +2234,13 @@ class TestExpiredEntryPruning:
         assert client._get_from_cache("devices", "n1_d1") is None
 
     def test_expired_single_entry_is_reset(self, client):
-        """A single-entry section returns to its empty shape."""
+        """A single-entry section is removed, leaving no placeholder."""
         client._cache["networks"] = self._expired()
 
         assert client._is_cache_valid("networks") is False
 
-        assert client._cache["networks"] == {"data": None, "timestamp": 0}
+        assert "networks" not in client._cache
+        assert client._get_from_cache("networks") is None
 
     def test_fresh_entries_are_left_alone(self, client):
         """Pruning never touches a valid entry."""
@@ -2266,6 +2273,324 @@ class TestExpiredEntryPruning:
 
         assert client._get_from_cache("devices", "n1_d1") == fresh
         assert client._is_cache_valid("devices", "n1_d1") is True
+
+
+# ========================== Placeholder-free cache (#211) ==========================
+
+SINGLE_SECTIONS = ["account", "networks"]
+KEYED_SECTIONS = ["network", "eeros", "devices", "profiles"]
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Control ``eero.client.time.monotonic``; starts at 1.0 (a just-booted host)."""
+    state = SimpleNamespace(now=1.0)
+    monkeypatch.setattr(eero_client_module, "time", SimpleNamespace(monotonic=lambda: state.now))
+    return state
+
+
+class TestCacheHasNoPlaceholders:
+    """Expired, cleared and invalidated entries are removed, whatever the host uptime (#211)."""
+
+    NET = {"url": "/2.2/networks/111", "name": "lakehouse"}
+    NETWORKS = {"meta": {"code": 200}, "data": {"networks": [NET]}}
+    ACCOUNT = {"meta": {"code": 200}, "data": {"networks": {"data": [NET]}}}
+    NETWORK = {"meta": {"code": 200}, "data": {"url": "/2.2/networks/111"}}
+
+    @pytest.fixture
+    def client(self, mock_session):
+        """A client with a preferred network and mocked /networks, /account, /networks/{id}."""
+        client = EeroClient(session=mock_session, cache_timeout=60)
+        client.set_preferred_network("111")
+        client._api.networks.get_networks = AsyncMock(return_value=self.NETWORKS)
+        client._api.networks.get_network = AsyncMock(return_value=self.NETWORK)
+        client._api.account.get_account = AsyncMock(return_value=self.ACCOUNT)
+        return client
+
+    @staticmethod
+    def _store_everything(client):
+        client._update_cache("account", None, {"a": 1})
+        client._update_cache("networks", None, {"n": 1})
+        for section in KEYED_SECTIONS:
+            client._update_cache(section, f"{section}_k", {"k": 1})
+
+    # ---------- freshly constructed ----------
+
+    @pytest.mark.parametrize("section", SINGLE_SECTIONS)
+    def test_fresh_client_single_section_is_not_valid(self, clock, section):
+        """Nothing is valid on a new client, even with a tiny monotonic clock."""
+        client = EeroClient(cache_timeout=60)
+
+        assert clock.now < client._cache_timeout
+        assert client._is_cache_valid(section) is False
+        assert client._get_from_cache(section) is None
+
+    @pytest.mark.parametrize("section", KEYED_SECTIONS)
+    def test_fresh_client_keyed_section_is_not_valid(self, clock, section):
+        client = EeroClient(cache_timeout=60)
+
+        assert clock.now < client._cache_timeout
+        assert client._is_cache_valid(section, "anything") is False
+        assert client._is_cache_valid(section) is False
+        assert client._get_from_cache(section, "anything") is None
+
+    # ---------- expiry ----------
+
+    @pytest.mark.parametrize("section", SINGLE_SECTIONS)
+    def test_expired_single_entry_is_removed_on_just_booted_host(self, clock, section):
+        """No timestamp-0 placeholder is left to look fresh when the clock later reads small."""
+        client = EeroClient(cache_timeout=60)
+        clock.now = 10.0
+        client._update_cache(section, None, {"x": 1})
+        assert client._is_cache_valid(section) is True
+
+        clock.now = 10.0 + client._cache_timeout + 1
+        assert client._is_cache_valid(section) is False
+        assert section not in client._cache
+
+        clock.now = 5.0  # smaller than the old entry's timestamp, and than the timeout
+        assert client._is_cache_valid(section) is False
+        assert client._get_from_cache(section) is None
+        clock.now = 1.0
+        assert client._is_cache_valid(section) is False
+
+    @pytest.mark.parametrize("section", KEYED_SECTIONS)
+    def test_expired_keyed_entry_is_removed_on_just_booted_host(self, clock, section):
+        client = EeroClient(cache_timeout=60)
+        clock.now = 10.0
+        client._update_cache(section, "k", {"x": 1})
+        client._update_cache(section, "other", {"x": 2})
+
+        clock.now = 10.0 + client._cache_timeout + 1
+        assert client._is_cache_valid(section, "k") is False
+        assert "k" not in client._cache[section]
+
+        clock.now = 1.0
+        assert client._is_cache_valid(section, "k") is False
+        assert client._get_from_cache(section, "k") is None
+
+    # ---------- clear_cache ----------
+
+    def test_clear_cache_on_just_booted_host_leaves_nothing_valid(self, clock, client):
+        """Cleared entries are invalid immediately, not after the cache timeout.
+
+        In-flight reads across a clear are covered by TestInflightReadInvalidation.
+        """
+        clock.now = 10.0
+        self._store_everything(client)
+        epoch = client._cache_epoch
+        clock.now = 12.0
+
+        client.clear_cache()
+
+        assert client._cache_epoch == epoch + 1
+        for section in SINGLE_SECTIONS:
+            assert section not in client._cache
+            assert client._is_cache_valid(section) is False
+            assert client._get_from_cache(section) is None
+        for section in KEYED_SECTIONS:
+            assert client._cache[section] == {}
+            assert client._is_cache_valid(section, f"{section}_k") is False
+            assert client._get_from_cache(section, f"{section}_k") is None
+
+    def test_clear_cache_twice_is_safe(self, clock, client):
+        self._store_everything(client)
+
+        client.clear_cache()
+        client.clear_cache()
+
+        assert not any(client._is_cache_valid(s) for s in SINGLE_SECTIONS)
+        assert all(client._cache[s] == {} for s in KEYED_SECTIONS)
+
+    # ---------- _invalidate_account_cache ----------
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda c: c.set_account_name("New Name"),
+            lambda c: c.verify_account_email("123456"),
+            lambda c: c.verify_account_phone("123456"),
+            lambda c: c.set_account_consents(marketing_emails=True),
+        ],
+        ids=["set_name", "verify_email", "verify_phone", "set_consents"],
+    )
+    async def test_account_write_leaves_no_valid_account_entry(self, clock, client, call):
+        """An account write removes the entry; it is not valid on a just-booted host."""
+        for name in ("set_name", "verify_email", "verify_phone", "set_consents"):
+            setattr(client._api.account, name, AsyncMock(return_value={"meta": {"code": 200}}))
+        clock.now = 3.0
+        client._update_cache("account", None, {"a": 1})
+        client._update_cache("networks", None, {"n": 1})
+        assert client._is_cache_valid("account") is True
+        epoch = client._cache_epoch
+
+        await call(client)
+
+        assert "account" not in client._cache
+        assert client._is_cache_valid("account") is False
+        assert client._get_from_cache("account") is None
+        assert client._cache_epoch == epoch + 1
+        # Only the account entry is dropped.
+        assert client._is_cache_valid("networks") is True
+
+    # ---------- malformed entries ----------
+
+    @pytest.mark.parametrize(
+        "make_entry",
+        [
+            lambda t: "not-a-dict",
+            lambda t: ["data", t],
+            lambda t: None,
+            lambda t: {"timestamp": t},
+            lambda t: {"data": None, "timestamp": t},
+            lambda t: {"data": {"x": 1}},
+            lambda t: {"data": {"x": 1}, "timestamp": "1.0"},
+            lambda t: {"data": {"x": 1}, "timestamp": None},
+            lambda t: {"data": {"x": 1}, "timestamp": True},
+        ],
+        ids=[
+            "str",
+            "list",
+            "none",
+            "no-data",
+            "data-none",
+            "no-timestamp",
+            "timestamp-str",
+            "timestamp-none",
+            "timestamp-bool",
+        ],
+    )
+    @pytest.mark.parametrize("keyed", [False, True], ids=["single", "keyed"])
+    def test_malformed_entry_is_never_valid(self, clock, make_entry, keyed):
+        """Whatever the timestamp would imply, an entry that is not data + number is invalid."""
+        clock.now = 1.5
+        client = EeroClient(cache_timeout=60)
+        entry = make_entry(1.0)
+        if keyed:
+            client._cache["devices"]["k"] = entry
+            assert client._is_cache_valid("devices", "k") is False
+        else:
+            client._cache["networks"] = entry
+            assert client._is_cache_valid("networks") is False
+
+    @pytest.mark.parametrize("data", [{}, [], {"x": 1}, 0], ids=["dict", "list", "obj", "zero"])
+    def test_well_formed_entry_with_non_none_data_is_valid(self, clock, data):
+        """Positive control for the malformed-entry cases above."""
+        clock.now = 1.5
+        client = EeroClient(cache_timeout=60)
+        client._cache["networks"] = {"data": data, "timestamp": 1.0}
+        client._cache["devices"]["k"] = {"data": data, "timestamp": 1}
+
+        assert client._is_cache_valid("networks") is True
+        assert client._is_cache_valid("devices", "k") is True
+
+    # ---------- end to end ----------
+
+    async def test_get_account_refetches_after_clear_on_just_booted_host(self, clock, client):
+        reader = client._api.account.get_account
+
+        await client.get_account()
+        await client.get_account()
+        assert reader.await_count == 1  # second call was a cache hit
+
+        client.clear_cache()
+        await client.get_account()
+        assert reader.await_count == 2
+        await client.get_account()
+        assert reader.await_count == 2
+
+    async def test_get_networks_refetches_after_clear_on_just_booted_host(self, clock, client):
+        reader = client._api.networks.get_networks
+
+        await client.get_networks()
+        await client.get_networks()
+        assert reader.await_count == 1
+
+        client.clear_cache()
+        await client.get_networks()
+        assert reader.await_count == 2
+        await client.get_networks()
+        assert reader.await_count == 2
+
+    async def test_clear_cache_clears_a_network_keyed_data(self, clock, client):
+        """A network whose id is "data" must not make clear_cache misread its section."""
+        reader = client._api.networks.get_network
+
+        await client.get_network("data")
+        await client.get_network("111")
+        assert reader.await_count == 2
+
+        client.clear_cache()
+        assert client._cache["network"] == {}
+        await client.get_network("data")
+        await client.get_network("111")
+        assert reader.await_count == 4
+
+    async def test_get_network_keyed_cache_hits_and_refetches_after_clear(self, clock, client):
+        reader = client._api.networks.get_network
+
+        await client.get_network()
+        await client.get_network()
+        assert reader.await_count == 1
+
+        client.clear_cache()
+        await client.get_network()
+        assert reader.await_count == 2
+        await client.get_network()
+        assert reader.await_count == 2
+
+    async def test_entries_refetch_after_expiry_on_just_booted_host(self, clock, client):
+        reader = client._api.networks.get_networks
+        clock.now = 10.0
+        await client.get_networks()
+        clock.now = 10.0 + client._cache_timeout + 1
+
+        await client.get_networks()
+
+        assert reader.await_count == 2
+
+    # ---------- #208: superseded-entry logic with removal-based expiry ----------
+
+    async def test_account_failure_after_networks_entry_expired_caches_nothing(self, clock, client):
+        """The networks entry is already removed when the refresh's /account read fails."""
+        clock.now = 10.0
+        await client.get_networks()
+        clock.now = 10.0 + client._cache_timeout + 1
+        assert client._is_cache_valid("networks") is False
+        assert "networks" not in client._cache
+        client._api.account.get_account = AsyncMock(side_effect=EeroTimeoutException("Timed out"))
+
+        result = await client.get_networks(refresh_cache=True)
+
+        assert result == self.NETWORKS
+        assert "networks" not in client._cache
+        assert client._is_cache_valid("networks") is False
+        clock.now = 1.0
+        assert client._is_cache_valid("networks") is False
+        assert client._get_from_cache("networks") is None
+
+    async def test_failed_account_read_keeps_newer_entry_replacing_an_expired_one(
+        self, clock, client
+    ):
+        """An older entry exists (expired) and another call stores a newer one mid-read."""
+        clock.now = 10.0
+        await client.get_networks()
+        clock.now = 10.0 + client._cache_timeout + 1  # both entries stale, not yet evicted
+        newer = {
+            "meta": {"code": 200},
+            "data": {"networks": [self.NET, {"url": "/2.2/networks/2"}]},
+        }
+
+        async def store_newer_then_fail():
+            client._update_cache("networks", None, newer)
+            raise EeroTimeoutException("Timed out")
+
+        client._api.account.get_account = AsyncMock(side_effect=store_newer_then_fail)
+
+        await client.get_networks(refresh_cache=True)
+
+        assert client._is_cache_valid("networks") is True
+        assert client._get_from_cache("networks") == newer
 
 
 class TestEeroClientPasswordValidation:
@@ -3846,8 +4171,10 @@ class TestAuthHelperWrappers:
 
         assert client.preferred_network_id is None
         assert client._preferred_network_explicit is False
-        assert client._cache["account"]["data"] is None
-        assert client._cache["networks"]["data"] is None
+        for section in ("account", "networks"):
+            assert section not in client._cache
+            assert client._is_cache_valid(section) is False
+            assert client._get_from_cache(section) is None
         for bucket in ("network", "eeros", "devices", "profiles"):
             assert client._cache[bucket] == {}
         assert client._cache_epoch > epoch

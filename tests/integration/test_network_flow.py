@@ -101,12 +101,13 @@ class TestCacheBehaviorPatterns:
         """Test cache has expected structure."""
         client = EeroClient(use_keyring=False)
 
-        # Cache should have predefined keys
-        assert "account" in client._cache
-        assert "networks" in client._cache
-        assert "devices" in client._cache
-        assert "eeros" in client._cache
-        assert "profiles" in client._cache
+        # Keyed sections are predefined and empty
+        for key in ("network", "devices", "eeros", "profiles"):
+            assert client._cache[key] == {}
+        # Single-entry sections are absent until stored
+        for key in ("account", "networks"):
+            assert key not in client._cache
+            assert client._is_cache_valid(key) is False
 
     def test_get_from_cache_returns_none_for_missing(self):
         """Test _get_from_cache returns None for missing keys."""
@@ -322,9 +323,10 @@ class TestMultiComponentWorkflows:
         # Clear cache
         client.clear_cache()
 
-        # Keys should still exist, but data should be None or empty
+        # Nothing is left behind that could be treated as valid: single-entry
+        # sections are absent, keyed sections are empty.
         for key in initial_keys:
             if key in client._cache:
                 cache_entry = client._cache[key]
-                if isinstance(cache_entry, dict) and "data" in cache_entry:
-                    assert cache_entry["data"] is None
+                assert "data" not in cache_entry
+                assert cache_entry == {}
