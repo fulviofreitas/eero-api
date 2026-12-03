@@ -120,6 +120,7 @@ jobs:
       - name: 📥 Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           ref: master
           fetch-depth: 1
 
@@ -130,8 +131,10 @@ jobs:
 
       - name: 🏷️ Create dev version
         id: version
+        env:
+          RELEASE_VERSION: ${{ needs.release.outputs.version }}
         run: |
-          DEV_VERSION="${{ needs.release.outputs.version }}.dev0"
+          DEV_VERSION="${RELEASE_VERSION}.dev0"
           echo "dev_version=${DEV_VERSION}" >> $GITHUB_OUTPUT
 
           # Update pyproject.toml
@@ -186,6 +189,7 @@ jobs:
       - name: 📥 Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           ref: master
           fetch-depth: 1
 
