@@ -283,14 +283,10 @@ class EeroClient:
         if auto_discover:
             networks_response = await self.get_networks()
             # Extract networks from raw response
-            data = networks_response.get("data", {})
-            networks = []
-            if isinstance(data, list):
-                networks = data
-            elif isinstance(data, dict):
-                networks = data.get("networks") or data.get("data") or []
+            _, raw_listing = self._networks_listing(networks_response)
+            networks = self._listing_items(raw_listing)
 
-            if networks and len(networks) > 0:
+            if networks and isinstance(networks[0], dict):
                 # Extract ID from URL or id field
                 first_network = networks[0]
                 net_id = first_network.get("id")
@@ -627,9 +623,22 @@ class EeroClient:
             ``refresh_cache`` is set. If /account cannot be read in this
             path, the owned networks are returned but not cached, and any
             older cached list is dropped, so the next call tries again.
-            When ``data.networks`` is the nested ``{"count": N, "data": [...]}``
-            container, admin networks are added to its inner list and the
-            container keeps its shape.
+            When the listing is the nested ``{"count": N, "data": [...]}``
+            container (under ``data.networks`` or ``data.data``), admin
+            networks are added to its inner list and, when the container has
+            a ``count`` key, ``count`` is recomputed to match the merged list.
+
+            A listing counts as empty when it is falsy (absent, ``[]``,
+            ``{}``, ``None``) or is a nested container whose ``data`` is an
+            empty list. A malformed listing (a string, a number, a dict
+            without a list ``data``) is returned unchanged without reading
+            ``/account``; a non-empty list or container gets the admin merge
+            described above. When
+            the fallback finds networks for an empty nested container, the
+            result keeps the container shape under its original key
+            (``data.networks`` or ``data.data``), with ``count`` set to the
+            number of networks only if the container had a ``count`` key;
+            otherwise the result is ``{"meta": ..., "data": {"networks": [...]}}``.
 
         Raises:
             EeroException: If the account fallback fails, e.g.
@@ -647,29 +656,36 @@ class EeroClient:
         response = await self._api.networks.get_networks()
 
         # Check if response has networks
-        data = response.get("data", {})
-        networks = []
-        if isinstance(data, list):
-            networks = data
-        elif isinstance(data, dict):
-            networks = data.get("networks") or data.get("data") or []
+        # A non-dict response has always raised AttributeError here, before any
+        # /account call; the tolerant listing helper must not change that.
+        response.get("data")
+        list_key, raw_networks = self._networks_listing(response)
 
         cacheable = True
         # If /networks returns empty, fall back to /account endpoint
-        if not networks:
+        if self._listing_is_empty(raw_networks):
             _LOGGER.debug("Networks endpoint returned empty, falling back to account endpoint")
             account_response = await self.get_account(refresh_cache=True)
             networks = self._networks_from_account(account_response)
             if networks:
-                # Construct a response in the expected format
+                # Construct a response in the expected format. An empty nested
+                # container keeps its shape (and its count, if it had one)
+                # under the key it came from; everything else is a plain list.
+                if list_key is not None and isinstance(raw_networks, dict) and raw_networks:
+                    container = {**raw_networks, "data": networks}
+                    if "count" in raw_networks:
+                        container["count"] = len(networks)
+                    listing: Any = {list_key: container}
+                else:
+                    listing = {"networks": networks}
                 response = {
                     "meta": response.get("meta", {}),
-                    "data": {"networks": networks},
+                    "data": listing,
                 }
         else:
             # /networks lists only networks the account owns; networks it
             # administers through eero Multi-Admin appear only on /account.
-            response, cacheable = await self._merge_admin_networks(response, networks)
+            response, cacheable = await self._merge_admin_networks(response, raw_networks)
 
         if cacheable:
             self._update_cache("networks", None, response, epoch=cache_epoch)
@@ -686,14 +702,10 @@ class EeroClient:
         # Set preferred network ID if not already set
         if not self._preferred_network_id:
             # Re-extract networks from updated response
-            data = response.get("data", {})
-            networks = []
-            if isinstance(data, list):
-                networks = data
-            elif isinstance(data, dict):
-                networks = data.get("networks") or data.get("data") or []
+            _, raw_listing = self._networks_listing(response)
+            networks = self._listing_items(raw_listing)
 
-            if networks and len(networks) > 0:
+            if networks and isinstance(networks[0], dict):
                 first_network = networks[0]
                 net_id = first_network.get("id")
                 if not net_id and first_network.get("url"):
@@ -705,6 +717,60 @@ class EeroClient:
                     self._preferred_network_id = str(net_id)
 
         return response
+
+    @staticmethod
+    def _networks_listing(response: Any) -> Tuple[Optional[str], Any]:
+        """Locate the network listing in a raw ``/networks``-style response.
+
+        Mirrors the key choice the facade has always made: ``data`` itself when
+        it is a list, otherwise the first truthy of ``data.networks`` and
+        ``data.data``. The listing may be a list or the nested
+        ``{"count": N, "data": [...]}`` container.
+
+        Args:
+            response: Raw response envelope.
+
+        Returns:
+            ``(key, raw)``: the ``data`` key the listing came from (``None``
+            when ``data`` is itself the list, or nothing was found) and the
+            listing as found (``[]`` when absent). Never raises.
+        """
+        data = response.get("data") if isinstance(response, dict) else None
+        if isinstance(data, list):
+            return None, data
+        if isinstance(data, dict):
+            for key in ("networks", "data"):
+                candidate = data.get(key)
+                if candidate:
+                    return key, candidate
+        return None, []
+
+    @staticmethod
+    def _listing_items(raw: Any) -> List[Any]:
+        """Return the network items of a listing from ``_networks_listing``.
+
+        Args:
+            raw: A list, or a nested container whose ``data`` is a list.
+
+        Returns:
+            The items, or an empty list for anything else. Never raises.
+        """
+        if isinstance(raw, list):
+            return raw
+        if isinstance(raw, dict) and isinstance(raw.get("data"), list):
+            return raw["data"]
+        return []
+
+    @staticmethod
+    def _listing_is_empty(raw: Any) -> bool:
+        """Tell whether a listing should trigger the ``/account`` fallback.
+
+        Empty means falsy, or a nested container whose ``data`` is an empty
+        list. Malformed truthy listings are not empty.
+        """
+        if not raw:
+            return True
+        return isinstance(raw, dict) and isinstance(raw.get("data"), list) and not raw["data"]
 
     @staticmethod
     def _networks_from_account(account_response: Dict[str, Any]) -> List[Any]:
@@ -737,7 +803,7 @@ class EeroClient:
         return str(net_id) if net_id is not None else None
 
     async def _merge_admin_networks(
-        self, response: Dict[str, Any], networks: Union[List[Any], Dict[str, Any]]
+        self, response: Dict[str, Any], networks: Any
     ) -> Tuple[Dict[str, Any], bool]:
         """Append networks listed on ``/account`` but missing from ``/networks``.
 
@@ -758,7 +824,8 @@ class EeroClient:
         Returns:
             A ``(response, cacheable)`` tuple: ``response`` with any
             admin-only networks appended to its list, and whether it is
-            complete enough to cache. A nested container keeps its shape.
+            complete enough to cache. A nested container keeps its shape; its
+            ``count`` key, if present, is set to the merged length.
         """
         # data["networks"] may be the nested {"count": N, "data": [...]}
         # container (see wiki/Raw-Response-Format.md); merge into its list.
@@ -785,11 +852,17 @@ class EeroClient:
             return response, True
 
         merged = owned + extra
-        listing = {**container, "data": merged} if container is not None else merged
+        if container is None:
+            listing: Any = merged
+        else:
+            listing = {**container, "data": merged}
+            if "count" in container:
+                listing["count"] = len(merged)
         data = response.get("data")
         if isinstance(data, dict):
-            list_key = "networks" if data.get("networks") else "data"
-            return {**response, "data": {**data, list_key: listing}}, True
+            # Write back under the key the listing was read from.
+            list_key, _ = self._networks_listing(response)
+            return {**response, "data": {**data, list_key or "data": listing}}, True
         return {**response, "data": listing}, True
 
     async def get_network(
