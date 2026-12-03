@@ -4895,8 +4895,8 @@ class TestEeroClientAdminNetworkMerge:
 
     @pytest.mark.asyncio
     async def test_nested_networks_container_is_preserved(self, client):
-        """The nested {"count", "data"} container keeps its shape when admin networks are added."""
-        # Setting the preferred network first is the documented workaround for this shape.
+        """The nested {"count", "data"} container keeps its shape; count follows the merged list."""
+        # Setting the preferred network first is the former workaround for this shape (#209).
         client.set_preferred_network("111")
         client._api.networks.get_networks = AsyncMock(
             return_value={
@@ -4912,8 +4912,9 @@ class TestEeroClientAdminNetworkMerge:
 
         assert result == {
             "meta": {"code": 200},
-            "data": {"networks": {"count": 1, "data": [self.OWNED, self.ADMIN]}},
+            "data": {"networks": {"count": 2, "data": [self.OWNED, self.ADMIN]}},
         }
+        assert result["data"]["networks"]["count"] == len(result["data"]["networks"]["data"])
         assert client._get_from_cache("networks") == result
 
     @pytest.mark.asyncio
@@ -4928,6 +4929,40 @@ class TestEeroClientAdminNetworkMerge:
         client._api.account.get_account = AsyncMock(return_value=self.account_with(self.OWNED))
 
         assert await client.get_networks() is original
+
+    @pytest.mark.asyncio
+    async def test_nested_container_merges_without_preferred_network(self, client):
+        """The nested container is merged and auto-selected with no set_preferred_network workaround."""
+        client._api.networks.get_networks = AsyncMock(
+            return_value={
+                "meta": {"code": 200},
+                "data": {"networks": {"count": 1, "data": [self.OWNED]}},
+            }
+        )
+        client._api.account.get_account = AsyncMock(
+            return_value=self.account_with(self.OWNED, self.ADMIN)
+        )
+
+        result = await client.get_networks()
+
+        assert result["data"]["networks"] == {"count": 2, "data": [self.OWNED, self.ADMIN]}
+        assert client._get_from_cache("networks") == result
+        assert client.preferred_network_id == "111"
+
+    @pytest.mark.asyncio
+    async def test_nested_container_without_extras_is_unchanged_without_preferred_network(
+        self, client
+    ):
+        """An unmerged nested container is returned as-is and still auto-selects a network."""
+        original = {
+            "meta": {"code": 200},
+            "data": {"networks": {"count": 1, "data": [self.OWNED]}},
+        }
+        client._api.networks.get_networks = AsyncMock(return_value=original)
+        client._api.account.get_account = AsyncMock(return_value=self.account_with(self.OWNED))
+
+        assert await client.get_networks() is original
+        assert client.preferred_network_id == "111"
 
     @pytest.mark.asyncio
     async def test_refresh_failure_drops_superseded_cache_entry(self, client):
@@ -4968,3 +5003,666 @@ class TestEeroClientAdminNetworkMerge:
 
         assert client._is_cache_valid("networks")
         assert client._get_from_cache("networks") == newer
+
+
+# ========================== Nested /networks container (#209, #210) ==========================
+
+NET_A = {"url": "/2.2/networks/111", "name": "lakehouse"}
+NET_B = {"url": "/2.2/networks/222", "name": "Bosch"}
+
+
+def _nested(*networks, **extra):
+    """A nested ``{"count": N, "data": [...]}`` networks container."""
+    return {"count": len(networks), "data": list(networks), **extra}
+
+
+def _networks_response(listing: Any) -> Dict[str, Any]:
+    return {"meta": {"code": 200}, "data": {"networks": listing}}
+
+
+def _account_with(*networks):
+    return api_success_response({"networks": {"data": list(networks)}})
+
+
+class TestNetworksListHelper:
+    """EeroClient._networks_listing / _listing_items / _listing_is_empty (#209)."""
+
+    NESTED = _nested(NET_A, NET_B)
+
+    @pytest.mark.parametrize(
+        "response, expected",
+        [
+            ({"data": [NET_A, NET_B]}, (None, [NET_A, NET_B])),
+            ({"data": {"networks": [NET_A, NET_B]}}, ("networks", [NET_A, NET_B])),
+            ({"data": {"data": [NET_A, NET_B]}}, ("data", [NET_A, NET_B])),
+            ({"data": {"networks": _nested(NET_A, NET_B)}}, ("networks", _nested(NET_A, NET_B))),
+            ({"data": {"data": _nested(NET_A, NET_B)}}, ("data", _nested(NET_A, NET_B))),
+            (
+                {"meta": {"code": 200}, "data": {"networks": _nested(NET_A, extra="x")}},
+                ("networks", _nested(NET_A, extra="x")),
+            ),
+            # First truthy key wins, falsy values are skipped (as on master).
+            ({"data": {"networks": [NET_A], "data": [NET_B]}}, ("networks", [NET_A])),
+            ({"data": {"networks": [], "data": [NET_B]}}, ("data", [NET_B])),
+            ({"data": {"networks": {}, "data": [NET_B]}}, ("data", [NET_B])),
+            ({"data": {"networks": None, "data": [NET_B]}}, ("data", [NET_B])),
+            ({"data": {"networks": "", "data": [NET_B]}}, ("data", [NET_B])),
+            # A truthy but empty container is still "truthy": it is chosen.
+            (
+                {"data": {"networks": {"count": 0, "data": []}, "data": [NET_B]}},
+                ("networks", {"count": 0, "data": []}),
+            ),
+            # Malformed but truthy values are chosen as found.
+            ({"data": {"networks": "text"}}, ("networks", "text")),
+            ({"data": {"networks": 5, "data": [NET_B]}}, ("networks", 5)),
+            ({"data": {"networks": {"count": 1}}}, ("networks", {"count": 1})),
+        ],
+        ids=[
+            "data-list",
+            "networks-list",
+            "data-data-list",
+            "nested-networks",
+            "nested-data",
+            "nested-extras",
+            "networks-wins",
+            "empty-list-skipped",
+            "empty-dict-skipped",
+            "none-skipped",
+            "empty-str-skipped",
+            "empty-container-is-truthy",
+            "malformed-str",
+            "malformed-int-wins",
+            "malformed-count-only",
+        ],
+    )
+    def test_listing_key_and_raw(self, response, expected):
+        """The key/raw pair follows the first-truthy-key choice."""
+        assert EeroClient._networks_listing(response) == expected
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            {"data": []},
+            {"data": {"networks": []}},
+            {"data": {"data": []}},
+            {"data": {"networks": {}, "data": {}}},
+            {"data": {"networks": None, "data": None}},
+            {"data": {}},
+            {"data": None},
+            {"data": "text"},
+            {"data": 5},
+            {"data": True},
+            {},
+            {"meta": {"code": 200}},
+            None,
+            "text",
+            42,
+            [NET_A],
+        ],
+        ids=lambda value: repr(value)[:40],
+    )
+    def test_listing_absent_is_none_and_empty_list(self, response):
+        """Absent or unusable listings give (None, []) and never raise."""
+        assert EeroClient._networks_listing(response) == (None, [])
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            [NET_A, NET_B],
+            _nested(NET_A, NET_B),
+            _nested(NET_A, NET_B, extra="x"),
+            {"data": [NET_A, NET_B]},
+        ],
+        ids=["list", "nested", "nested-extras", "data-only"],
+    )
+    def test_listing_items_extracts_the_list(self, raw):
+        """Lists and containers with a list `data` yield the networks, in order."""
+        assert EeroClient._listing_items(raw) == [NET_A, NET_B]
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            [],
+            {},
+            None,
+            "",
+            "text",
+            5,
+            True,
+            {"count": 1},
+            {"count": 1, "data": None},
+            {"count": 1, "data": "text"},
+            {"count": 1, "data": {"a": 1}},
+            {"count": 0, "data": []},
+        ],
+        ids=lambda value: repr(value)[:40],
+    )
+    def test_listing_items_degrades_to_empty_list(self, raw):
+        """Empty or malformed listings yield [] without raising."""
+        assert EeroClient._listing_items(raw) == []
+
+    @pytest.mark.parametrize(
+        "raw",
+        [[], {}, None, "", 0, False, {"count": 0, "data": []}, {"data": []}],
+        ids=lambda value: repr(value)[:40],
+    )
+    def test_listing_is_empty_true(self, raw):
+        """Falsy listings and containers with `data == []` are empty."""
+        assert EeroClient._listing_is_empty(raw) is True
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            [NET_A],
+            _nested(NET_A),
+            "text",
+            5,
+            True,
+            {"count": 1},
+            {"count": 1, "data": None},
+            {"count": 1, "data": "text"},
+            {"count": 1, "data": {}},
+            {"count": 0, "data": ()},
+        ],
+        ids=lambda value: repr(value)[:40],
+    )
+    def test_listing_is_empty_false_for_non_empty_or_malformed(self, raw):
+        """Real listings and malformed truthy values are not empty (no fallback)."""
+        assert EeroClient._listing_is_empty(raw) is False
+
+
+class TestEeroClientNestedNetworksContainer:
+    """get_networks / auto-discovery with the nested container shape (#209, #210)."""
+
+    @pytest.fixture
+    def client(self, mock_session):
+        """A client with no preferred network and an /account that has no extra networks."""
+        client = EeroClient(session=mock_session)
+        client._preferred_network_id = None
+        client._api.account.get_account = AsyncMock(return_value=_account_with())
+        return client
+
+    @staticmethod
+    def serve(client, listing):
+        client._api.networks.get_networks = AsyncMock(return_value=_networks_response(listing))
+
+    # ---- #209: default-network selection ----
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "listing, expected",
+        [
+            ([NET_A, NET_B], "111"),
+            ([{"id": "abc", "url": "/2.2/networks/111"}, NET_B], "abc"),
+            ([{"id": 12345678}], "12345678"),
+            ([{"url": "/2.2/networks/333/"}], "333"),
+            (_nested(NET_A, NET_B), "111"),
+            (_nested({"id": "abc", "url": "/2.2/networks/111"}, NET_B), "abc"),
+            (_nested({"id": 12345678}), "12345678"),
+            (_nested({"url": "/2.2/networks/333/"}), "333"),
+            ({"data": [NET_A, NET_B]}, "111"),
+        ],
+        ids=[
+            "flat-url",
+            "flat-id-wins",
+            "flat-int-id",
+            "flat-trailing-slash",
+            "nested-url",
+            "nested-id-wins",
+            "nested-int-id",
+            "nested-trailing-slash",
+            "data-keyed",
+        ],
+    )
+    async def test_default_network_is_the_first_network(self, client, listing, expected):
+        """The preferred network comes from the first network, in every /networks shape."""
+        self.serve(client, listing)
+
+        await client.get_networks()
+
+        assert client.preferred_network_id == expected
+        assert isinstance(client.preferred_network_id, str)
+
+    @pytest.mark.asyncio
+    async def test_existing_preferred_network_is_not_overridden(self, client):
+        """A preferred network that is already set wins over the first listed network."""
+        client.set_preferred_network("999")
+        self.serve(client, _nested(NET_A))
+
+        await client.get_networks()
+
+        assert client.preferred_network_id == "999"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "listing",
+        [
+            ["not-a-dict"],
+            [None],
+            [42],
+            [["nested"]],
+            _nested("not-a-dict"),
+            _nested(None),
+            _nested(["nested"]),
+            [{"name": "no id or url"}],
+            _nested({"name": "no id or url"}),
+        ],
+        ids=[
+            "flat-str",
+            "flat-none",
+            "flat-int",
+            "flat-list",
+            "nested-str",
+            "nested-none",
+            "nested-list",
+            "flat-no-identity",
+            "nested-no-identity",
+        ],
+    )
+    async def test_unusable_first_network_sets_no_preferred_network(self, client, listing):
+        """A first element that is not a usable network dict neither crashes nor selects."""
+        self.serve(client, listing)
+
+        result = await client.get_networks()
+
+        assert result["data"]["networks"] == listing
+        assert client.preferred_network_id is None
+
+    # ---- #209: auto-discovery ----
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "listing",
+        [[NET_A, NET_B], _nested(NET_A, NET_B)],
+        ids=["flat", "nested"],
+    )
+    async def test_method_without_network_id_auto_discovers(self, client, listing):
+        """get_network() with no id resolves the first network for either shape."""
+        self.serve(client, listing)
+        client._api.networks.get_network = AsyncMock(return_value=api_success_response({}))
+
+        await client.get_network()
+
+        client._api.networks.get_network.assert_awaited_once_with("111")
+        assert client.preferred_network_id == "111"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("listing", [[], {"count": 0, "data": []}], ids=["flat", "nested"])
+    async def test_auto_discovery_without_networks_raises_as_before(self, client, listing):
+        """With no networks anywhere, the missing-network error is unchanged."""
+        self.serve(client, listing)
+        client._api.networks.get_network = AsyncMock()
+
+        with pytest.raises(EeroException, match="No network ID provided"):
+            await client.get_network()
+
+        client._api.networks.get_network.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("listing", [["junk"], _nested(None)], ids=["flat", "nested"])
+    async def test_auto_discovery_with_unusable_first_network_raises(self, client, listing):
+        """A non-dict first network ends in the missing-network error.
+
+        Master raised AttributeError for a non-dict first element of a flat list and
+        KeyError for the nested container; both now end in the same EeroException.
+        """
+        self.serve(client, listing)
+
+        with pytest.raises(EeroException, match="No network ID provided"):
+            await client._ensure_network_id(None)
+
+    # ---- #209: empty container takes the /account fallback ----
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "listing", [[], {"count": 0, "data": []}], ids=["flat-empty", "nested-empty"]
+    )
+    async def test_empty_listing_reads_account_with_refresh(self, client, listing):
+        """An empty /networks listing, flat or nested, falls back to a refreshed /account read."""
+        self.serve(client, listing)
+        client._api.account.get_account = AsyncMock(return_value=_account_with())
+        # A fresh cached account must not be reused for the fallback.
+        await client.get_account()
+        client._api.account.get_account.reset_mock()
+
+        await client.get_networks()
+
+        client._api.account.get_account.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_empty_container_fallback_keeps_nested_shape(self, client):
+        """Networks from /account fill the nested container; count matches, other keys stay."""
+        self.serve(client, {"count": 0, "data": [], "next": "cursor"})
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_A, NET_B))
+
+        result = await client.get_networks()
+
+        assert result == {
+            "meta": {"code": 200},
+            "data": {"networks": {"count": 2, "data": [NET_A, NET_B], "next": "cursor"}},
+        }
+        assert client._get_from_cache("networks") == result
+        assert client.preferred_network_id == "111"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "container, expected",
+        [
+            ({"data": []}, {"data": [NET_A, NET_B]}),
+            ({"data": [], "next": "c"}, {"data": [NET_A, NET_B], "next": "c"}),
+        ],
+        ids=["no-count", "no-count-extra-key"],
+    )
+    async def test_empty_container_fallback_adds_no_count_key(self, client, container, expected):
+        """The fallback sets count only if the empty container already had one."""
+        self.serve(client, container)
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_A, NET_B))
+
+        result = await client.get_networks()
+
+        assert result == {"meta": {"code": 200}, "data": {"networks": expected}}
+        assert "count" not in result["data"]["networks"]
+
+    @pytest.mark.asyncio
+    async def test_empty_flat_fallback_keeps_flat_shape(self, client):
+        """The flat empty list still comes back as a flat list (regression guard)."""
+        self.serve(client, [])
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_A))
+
+        result = await client.get_networks()
+
+        assert result == {"meta": {"code": 200}, "data": {"networks": [NET_A]}}
+        assert client.preferred_network_id == "111"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "listing", [[], {"count": 0, "data": []}], ids=["flat-empty", "nested-empty"]
+    )
+    @pytest.mark.parametrize(
+        "error",
+        [
+            EeroAuthenticationException("Not authenticated"),
+            EeroRateLimitException("Rate limited"),
+            EeroAPIException(500, "Server error"),
+        ],
+        ids=lambda error: type(error).__name__,
+    )
+    async def test_fallback_failure_propagates_and_caches_nothing(self, client, listing, error):
+        """A failed /account fallback is not an empty account, whichever shape /networks used."""
+        self.serve(client, listing)
+        client._api.account.get_account = AsyncMock(side_effect=error)
+
+        with pytest.raises(type(error)) as raised:
+            await client.get_networks()
+
+        assert raised.value is error
+        assert client._get_from_cache("networks") is None
+        assert client._get_from_cache("account") is None
+        assert client.preferred_network_id is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "listing", [[], {"count": 0, "data": []}], ids=["flat-empty", "nested-empty"]
+    )
+    async def test_account_without_networks_caches_the_empty_result(self, client, listing):
+        """/account with no networks yields a cached empty result, like the flat case."""
+        self.serve(client, listing)
+        client._api.account.get_account = AsyncMock(return_value=_account_with())
+
+        first = await client.get_networks()
+        second = await client.get_networks()
+
+        assert first == _networks_response(listing)
+        assert client._get_from_cache("networks") == first
+        assert second == first
+        assert client.preferred_network_id is None
+        client._api.networks.get_networks.assert_awaited_once()
+
+    # ---- reviewer findings: one listing key throughout, malformed values untouched ----
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "malformed",
+        ["text", 5, True, {"count": 1}, {"count": 1, "data": None}],
+        ids=["str", "int", "bool", "count-only", "count-data-none"],
+    )
+    @pytest.mark.parametrize("account_fails", [False, True], ids=["account-ok", "account-fails"])
+    async def test_malformed_networks_value_is_returned_unchanged(
+        self, client, malformed, account_fails
+    ):
+        """F1: a malformed truthy data.networks is not "empty": no /account call, cached as is."""
+        client.set_preferred_network("999")
+        client._api.account.get_account = AsyncMock(
+            side_effect=EeroAPIException(500, "boom") if account_fails else None,
+            return_value=_account_with(NET_B),
+        )
+        response = _networks_response(malformed)
+        client._api.networks.get_networks = AsyncMock(return_value=response)
+
+        result = await client.get_networks()
+
+        assert result == response
+        assert client._get_from_cache("networks") == response
+        assert client._api.account.get_account.await_count == 0
+
+    @pytest.mark.asyncio
+    async def test_empty_dict_networks_falls_back_to_flat_listing(self, client):
+        """F2: data.networks == {} falls back and yields the flat {"networks": [B]}."""
+        client._api.networks.get_networks = AsyncMock(
+            return_value={"meta": {"code": 200}, "data": {"networks": {}}}
+        )
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_B))
+
+        result = await client.get_networks()
+
+        assert result == {"meta": {"code": 200}, "data": {"networks": [NET_B]}}
+        assert client.preferred_network_id == "222"
+
+    @pytest.mark.asyncio
+    async def test_empty_networks_container_beats_data_list(self, client):
+        """F3: networks (empty container) is the listing, so /account fills it; data is not mixed in."""
+        owned = {"url": "/2.2/networks/111", "name": "owned"}
+        client._api.networks.get_networks = AsyncMock(
+            return_value={
+                "meta": {"code": 200},
+                "data": {"networks": {"count": 0, "data": []}, "data": [owned]},
+            }
+        )
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_B))
+
+        result = await client.get_networks()
+
+        client._api.account.get_account.assert_awaited_once()
+        assert result == {
+            "meta": {"code": 200},
+            "data": {"networks": {"count": 1, "data": [NET_B]}},
+        }
+        # The admin network is not placed before/after a listing it did not come from.
+        assert client.preferred_network_id == "222"
+
+    @pytest.mark.asyncio
+    async def test_empty_data_data_container_keeps_its_key(self, client):
+        """F4: an empty container under data.data is refilled under data.data, not flattened."""
+        client._api.networks.get_networks = AsyncMock(
+            return_value={
+                "meta": {"code": 200},
+                "data": {"data": {"count": 0, "data": []}},
+            }
+        )
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_A, NET_B))
+
+        result = await client.get_networks()
+
+        assert result == {
+            "meta": {"code": 200},
+            "data": {"data": {"count": 2, "data": [NET_A, NET_B]}},
+        }
+        assert "networks" not in result["data"]
+        assert client.preferred_network_id == "111"
+
+    @pytest.mark.asyncio
+    async def test_merge_writes_back_under_the_source_key(self, client):
+        """Admin networks merge into a container under data.data, leaving other keys alone."""
+        client._api.networks.get_networks = AsyncMock(
+            return_value={
+                "meta": {"code": 200},
+                "data": {"data": {"count": 1, "data": [NET_A]}, "other": "kept"},
+            }
+        )
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_A, NET_B))
+
+        result = await client.get_networks()
+
+        assert result == {
+            "meta": {"code": 200},
+            "data": {"data": {"count": 2, "data": [NET_A, NET_B]}, "other": "kept"},
+        }
+        assert "networks" not in result["data"]
+        assert client._get_from_cache("networks") == result
+
+    @pytest.mark.asyncio
+    async def test_merge_into_networks_key_when_data_key_also_present(self, client):
+        """With both keys truthy, the merge writes to data.networks (the chosen key)."""
+        client._api.networks.get_networks = AsyncMock(
+            return_value={
+                "meta": {"code": 200},
+                "data": {"networks": [NET_A], "data": ["sentinel"]},
+            }
+        )
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_A, NET_B))
+
+        result = await client.get_networks()
+
+        assert result["data"] == {"networks": [NET_A, NET_B], "data": ["sentinel"]}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("response", [None, "str"], ids=["none", "str"])
+    async def test_non_dict_response_raises_attribute_error_without_account(self, client, response):
+        """A non-dict /networks response raises AttributeError as on master; /account untouched."""
+        client._api.networks.get_networks = AsyncMock(return_value=response)
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_B))
+
+        with pytest.raises(AttributeError):
+            await client.get_networks()
+
+        assert client._api.account.get_account.await_count == 0
+
+    # ---- #210: count follows the merged list ----
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "container, expected",
+        [
+            ({"count": 1, "data": [NET_A]}, {"count": 2, "data": [NET_A, NET_B]}),
+            ({"count": 99, "data": [NET_A]}, {"count": 2, "data": [NET_A, NET_B]}),
+            (
+                {"count": 1, "data": [NET_A], "next": "c", "meta": {"k": 1}},
+                {"count": 2, "data": [NET_A, NET_B], "next": "c", "meta": {"k": 1}},
+            ),
+            ({"data": [NET_A]}, {"data": [NET_A, NET_B]}),
+            ({"data": [NET_A], "next": "c"}, {"data": [NET_A, NET_B], "next": "c"}),
+        ],
+        ids=["count", "stale-count", "other-keys", "no-count", "no-count-other-keys"],
+    )
+    async def test_count_is_recomputed_only_when_present(self, client, container, expected):
+        """count tracks the merged length; it is never added to a container that lacked it."""
+        self.serve(client, container)
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_A, NET_B))
+
+        result = await client.get_networks()
+
+        assert result["data"]["networks"] == expected
+        assert ("count" in result["data"]["networks"]) == ("count" in container)
+
+    @pytest.mark.asyncio
+    async def test_count_covers_every_appended_network(self, client):
+        """Several admin networks all land in the list and in count."""
+        extras = [{"url": f"/2.2/networks/{n}"} for n in (222, 333, 444)]
+        self.serve(client, _nested(NET_A))
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_A, *extras))
+
+        result = await client.get_networks()
+
+        assert result["data"]["networks"]["data"] == [NET_A, *extras]
+        assert result["data"]["networks"]["count"] == 4
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "container",
+        [
+            {"count": 1, "data": [NET_A]},
+            {"count": 5, "data": [NET_A], "next": "c"},
+            {"data": [NET_A]},
+        ],
+        ids=["count", "stale-count", "no-count"],
+    )
+    async def test_container_is_untouched_when_nothing_is_appended(self, client, container):
+        """With nothing to append the response is the same object, count included."""
+        original = _networks_response(container)
+        snapshot = {"meta": {"code": 200}, "data": {"networks": dict(container)}}
+        client._api.networks.get_networks = AsyncMock(return_value=original)
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_A))
+
+        result = await client.get_networks()
+
+        assert result is original
+        assert result == snapshot
+
+    @pytest.mark.asyncio
+    async def test_merge_does_not_mutate_the_networks_response(self, client):
+        """Merging builds a new container; the response /networks returned is left alone."""
+        container = {"count": 1, "data": [NET_A]}
+        original = _networks_response(container)
+        client._api.networks.get_networks = AsyncMock(return_value=original)
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_A, NET_B))
+
+        result = await client.get_networks()
+
+        assert result is not original
+        assert original == _networks_response({"count": 1, "data": [NET_A]})
+
+    # ---- caching is unchanged ----
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "listing",
+        [[NET_A], _nested(NET_A)],
+        ids=["flat", "nested"],
+    )
+    async def test_response_is_cached_and_reused(self, client, listing):
+        """Flat and nested responses are cached the same way and served from the cache."""
+        self.serve(client, listing)
+
+        first = await client.get_networks()
+        second = await client.get_networks()
+
+        assert second == first
+        assert client._get_from_cache("networks") == first
+        client._api.networks.get_networks.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "listing",
+        [[NET_A], _nested(NET_A)],
+        ids=["flat", "nested"],
+    )
+    async def test_account_failure_drops_superseded_entry_for_either_shape(
+        self, client, monkeypatch, listing
+    ):
+        """A refresh that cannot read /account drops the older cache entry, for both shapes."""
+        clock = SimpleNamespace(now=100.0)
+        monkeypatch.setattr(
+            eero_client_module, "time", SimpleNamespace(monotonic=lambda: clock.now)
+        )
+        self.serve(client, listing)
+        client._api.account.get_account = AsyncMock(return_value=_account_with(NET_A))
+        await client.get_networks()
+        assert client._is_cache_valid("networks")
+        # Expire the cached /account response so the refresh has to read it again.
+        clock.now += client._cache_timeout + 1
+        client._api.account.get_account = AsyncMock(side_effect=EeroTimeoutException("Timed out"))
+
+        refreshed = await client.get_networks(refresh_cache=True)
+
+        assert refreshed["data"]["networks"] == listing
+        assert not client._is_cache_valid("networks")

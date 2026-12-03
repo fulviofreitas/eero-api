@@ -105,21 +105,31 @@ three different shapes:
 
 | Shape | Where it comes from |
 |---|---|
-| `data["networks"]` is a **list** | What the SDK's own auto-discovery assumes, and what the `/account` fallback in `EeroClient.get_networks()` constructs |
-| `data["networks"]` is an **object** wrapping `{"count": N, "data": [...]}` | Seen in the wild on the live Cloud API, but **not** supported by the SDK's auto-discovery |
+| `data["networks"]` is a **list** | Handled by the SDK's auto-discovery, and what the `/account` fallback in `EeroClient.get_networks()` constructs unless `/networks` used the nested container (see the note below) |
+| `data["networks"]` is an **object** wrapping `{"count": N, "data": [...]}` | Seen in the wild on the live Cloud API; supported by `get_networks()` and auto-discovery |
 | `data` is a **bare list** | Seen on some accounts |
 
-> ⚠️ **Warning:** The SDK does `networks = data.get("networks") or data.get("data") or []` and
-> then indexes `networks[0]` — both in `_ensure_network_id` auto-discovery and inside
-> `get_networks()` itself when it seeds the preferred network. It assumes `data["networks"]` is
-> a **list**. If your account returns the nested `{"count": N, "data": [...]}` container,
-> `get_networks()` raises `KeyError: 0` on its first call, not just auto-discovery. If you hit
-> this, call `client.set_preferred_network("<network-id>")` *before* `get_networks()` (which
-> skips the seeding step) and pass `network_id=` explicitly everywhere else; see
+> **Note:** `get_networks()` and `_ensure_network_id` auto-discovery (used by any `EeroClient`
+> method called without `network_id=`) accept all three shapes, including the nested
+> `{"count": N, "data": [...]}` container. Earlier releases raised `KeyError: 0` on the nested
+> container; that is fixed in v8.5.1, and calling `set_preferred_network()` before
+> `get_networks()` is no longer needed as a workaround. An empty nested container is treated
+> like an empty list: `get_networks()` falls back to `/account`, and if that read fails the
+> error propagates and nothing is cached. The listing is chosen as before (the first truthy of
+> `data` as a list, `data["networks"]`, `data["data"]`). It counts as empty only when it is
+> falsy (absent, `[]`, `{}`, `None`) or a nested container whose `data` is an empty list. A
+> malformed listing (a string, a number, a dict without a list `data`) is returned unchanged
+> without reading `/account`; a non-empty list or container gets the admin merge below.
+> When the fallback finds networks for an empty nested container, the result keeps the
+> container under its original key (`networks` or `data`), and `count` is updated only if the
+> container had a `count` key. In every other empty case (an empty list, or no listing at all)
+> the fallback builds `{"networks": [...]}` as before.
+> When admin networks are appended to a nested container, they go into its inner list, the
+> listing is written back under the key it came from, and `count` (if present) is recomputed
+> to the merged length; with nothing appended the response is unchanged. See
 > [Network Targeting](Network-Targeting).
 
-In your own code, use the `as_list()` helper below — it handles all three shapes correctly for
-reading responses, even though the SDK's internal auto-discovery does not:
+In your own code, you can use the `as_list()` helper below to read any of the three shapes:
 
 ```python
 from typing import Any
