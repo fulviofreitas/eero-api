@@ -26,6 +26,12 @@ _LOGGER = logging.getLogger(__name__)
 _MAC_SEPARATORS = str.maketrans("", "", ":-.")
 _MAC_HEX = re.compile(r"[0-9a-fA-F]{12}")
 
+#: Cache sections that hold a single entry; every other section maps a
+#: caller-derived subkey to an entry. clear_cache() relies on this list rather
+#: than inspecting a section's contents, which a subkey such as "data" could
+#: imitate.
+_SINGLE_ENTRY_SECTIONS = frozenset({"account", "networks"})
+
 
 class EeroClient:
     """High-level client for interacting with Eero networks.
@@ -52,6 +58,11 @@ class EeroClient:
     is the value returned directly from a fresh (non-cached) domain-API
     call: that object is handed to the caller exactly as the domain API
     produced it, and only the copy stored in the cache is independent of it.
+
+    Cache entries are ``{"data": <response>, "timestamp": <monotonic>}``. An
+    expired, cleared or invalidated entry is removed outright rather than
+    replaced by a placeholder, so an entry's presence and freshness always
+    mean it holds data, whatever the host uptime.
 
     Session lifecycle: the client can be used as ``async with EeroClient() as
     client`` or opened and released manually with ``__aenter__()`` and
@@ -116,9 +127,10 @@ class EeroClient:
         # True only after set_preferred_network(); a value found by discovery
         # leaves this False and is dropped when the session changes.
         self._preferred_network_explicit = False
+        # Keyed sections ("network", "eeros", "devices", "profiles") map a
+        # subkey to an entry; single-entry sections ("account", "networks")
+        # are absent until stored. An entry is always {"data", "timestamp"}.
         self._cache: Dict[str, Dict] = {
-            "account": {"data": None, "timestamp": 0},
-            "networks": {"data": None, "timestamp": 0},
             "network": {},
             "eeros": {},
             "devices": {},
@@ -169,9 +181,15 @@ class EeroClient:
                 single entry.
 
         Returns:
-            True when a fresh entry is present. An expired keyed entry is
-            deleted and an expired single-entry section is reset to its empty
-            state, so this check has the side effect of evicting them.
+            True only for a well-formed entry (a dict with a numeric
+            ``timestamp`` and non-None ``data``) younger than the cache
+            timeout. A cached response is always a JSON object, so
+            ``data is None`` never denotes a valid value. An expired entry is
+            removed (the section key for a single-entry section, the subkey
+            for a keyed one), so this check has the side effect of evicting
+            it; no placeholder is left behind. A malformed or data-less entry
+            is reported invalid but left in place; the next store for that
+            key replaces it.
         """
         if cache_key not in self._cache:
             return False
@@ -183,15 +201,18 @@ class EeroClient:
                 return False
             cache_entry = self._cache[cache_key][subkey]
 
-        if not cache_entry or "timestamp" not in cache_entry:
+        if not isinstance(cache_entry, dict) or cache_entry.get("data") is None:
+            return False
+        timestamp = cache_entry.get("timestamp")
+        if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
             return False
 
-        if (time.monotonic() - cache_entry["timestamp"]) < self._cache_timeout:
+        if (time.monotonic() - timestamp) < self._cache_timeout:
             return True
         # Expired: drop the stale copy now so a long-lived client does not
         # accumulate entries it will never serve again.
         if subkey is None:
-            self._cache[cache_key] = {"data": None, "timestamp": 0}
+            self._cache.pop(cache_key, None)
         else:
             del self._cache[cache_key][subkey]
         return False
@@ -251,11 +272,17 @@ class EeroClient:
         return copy.deepcopy(cache_entry.get("data"))
 
     def clear_cache(self) -> None:
-        """Clear all cached data."""
+        """Clear all cached data.
+
+        Single-entry sections are removed and keyed sections are reset to
+        empty, so no entry survives that could be treated as valid. Also
+        advances the cache epoch so a read already in flight cannot restore a
+        pre-clear response.
+        """
         self._cache_epoch += 1
-        for cache_key in self._cache:
-            if isinstance(self._cache[cache_key], dict) and "data" in self._cache[cache_key]:
-                self._cache[cache_key]["data"] = None
+        for cache_key in list(self._cache):
+            if cache_key in _SINGLE_ENTRY_SECTIONS:
+                del self._cache[cache_key]
             else:
                 self._cache[cache_key] = {}
 
@@ -283,14 +310,10 @@ class EeroClient:
         if auto_discover:
             networks_response = await self.get_networks()
             # Extract networks from raw response
-            data = networks_response.get("data", {})
-            networks = []
-            if isinstance(data, list):
-                networks = data
-            elif isinstance(data, dict):
-                networks = data.get("networks") or data.get("data") or []
+            _, raw_listing = self._networks_listing(networks_response)
+            networks = self._listing_items(raw_listing)
 
-            if networks and len(networks) > 0:
+            if networks and isinstance(networks[0], dict):
                 # Extract ID from URL or id field
                 first_network = networks[0]
                 net_id = first_network.get("id")
@@ -627,9 +650,22 @@ class EeroClient:
             ``refresh_cache`` is set. If /account cannot be read in this
             path, the owned networks are returned but not cached, and any
             older cached list is dropped, so the next call tries again.
-            When ``data.networks`` is the nested ``{"count": N, "data": [...]}``
-            container, admin networks are added to its inner list and the
-            container keeps its shape.
+            When the listing is the nested ``{"count": N, "data": [...]}``
+            container (under ``data.networks`` or ``data.data``), admin
+            networks are added to its inner list and, when the container has
+            a ``count`` key, ``count`` is recomputed to match the merged list.
+
+            A listing counts as empty when it is falsy (absent, ``[]``,
+            ``{}``, ``None``) or is a nested container whose ``data`` is an
+            empty list. A malformed listing (a string, a number, a dict
+            without a list ``data``) is returned unchanged without reading
+            ``/account``; a non-empty list or container gets the admin merge
+            described above. When
+            the fallback finds networks for an empty nested container, the
+            result keeps the container shape under its original key
+            (``data.networks`` or ``data.data``), with ``count`` set to the
+            number of networks only if the container had a ``count`` key;
+            otherwise the result is ``{"meta": ..., "data": {"networks": [...]}}``.
 
         Raises:
             EeroException: If the account fallback fails, e.g.
@@ -647,29 +683,36 @@ class EeroClient:
         response = await self._api.networks.get_networks()
 
         # Check if response has networks
-        data = response.get("data", {})
-        networks = []
-        if isinstance(data, list):
-            networks = data
-        elif isinstance(data, dict):
-            networks = data.get("networks") or data.get("data") or []
+        # A non-dict response has always raised AttributeError here, before any
+        # /account call; the tolerant listing helper must not change that.
+        response.get("data")
+        list_key, raw_networks = self._networks_listing(response)
 
         cacheable = True
         # If /networks returns empty, fall back to /account endpoint
-        if not networks:
+        if self._listing_is_empty(raw_networks):
             _LOGGER.debug("Networks endpoint returned empty, falling back to account endpoint")
             account_response = await self.get_account(refresh_cache=True)
             networks = self._networks_from_account(account_response)
             if networks:
-                # Construct a response in the expected format
+                # Construct a response in the expected format. An empty nested
+                # container keeps its shape (and its count, if it had one)
+                # under the key it came from; everything else is a plain list.
+                if list_key is not None and isinstance(raw_networks, dict) and raw_networks:
+                    container = {**raw_networks, "data": networks}
+                    if "count" in raw_networks:
+                        container["count"] = len(networks)
+                    listing: Any = {list_key: container}
+                else:
+                    listing = {"networks": networks}
                 response = {
                     "meta": response.get("meta", {}),
-                    "data": {"networks": networks},
+                    "data": listing,
                 }
         else:
             # /networks lists only networks the account owns; networks it
             # administers through eero Multi-Admin appear only on /account.
-            response, cacheable = await self._merge_admin_networks(response, networks)
+            response, cacheable = await self._merge_admin_networks(response, raw_networks)
 
         if cacheable:
             self._update_cache("networks", None, response, epoch=cache_epoch)
@@ -686,14 +729,10 @@ class EeroClient:
         # Set preferred network ID if not already set
         if not self._preferred_network_id:
             # Re-extract networks from updated response
-            data = response.get("data", {})
-            networks = []
-            if isinstance(data, list):
-                networks = data
-            elif isinstance(data, dict):
-                networks = data.get("networks") or data.get("data") or []
+            _, raw_listing = self._networks_listing(response)
+            networks = self._listing_items(raw_listing)
 
-            if networks and len(networks) > 0:
+            if networks and isinstance(networks[0], dict):
                 first_network = networks[0]
                 net_id = first_network.get("id")
                 if not net_id and first_network.get("url"):
@@ -705,6 +744,60 @@ class EeroClient:
                     self._preferred_network_id = str(net_id)
 
         return response
+
+    @staticmethod
+    def _networks_listing(response: Any) -> Tuple[Optional[str], Any]:
+        """Locate the network listing in a raw ``/networks``-style response.
+
+        Mirrors the key choice the facade has always made: ``data`` itself when
+        it is a list, otherwise the first truthy of ``data.networks`` and
+        ``data.data``. The listing may be a list or the nested
+        ``{"count": N, "data": [...]}`` container.
+
+        Args:
+            response: Raw response envelope.
+
+        Returns:
+            ``(key, raw)``: the ``data`` key the listing came from (``None``
+            when ``data`` is itself the list, or nothing was found) and the
+            listing as found (``[]`` when absent). Never raises.
+        """
+        data = response.get("data") if isinstance(response, dict) else None
+        if isinstance(data, list):
+            return None, data
+        if isinstance(data, dict):
+            for key in ("networks", "data"):
+                candidate = data.get(key)
+                if candidate:
+                    return key, candidate
+        return None, []
+
+    @staticmethod
+    def _listing_items(raw: Any) -> List[Any]:
+        """Return the network items of a listing from ``_networks_listing``.
+
+        Args:
+            raw: A list, or a nested container whose ``data`` is a list.
+
+        Returns:
+            The items, or an empty list for anything else. Never raises.
+        """
+        if isinstance(raw, list):
+            return raw
+        if isinstance(raw, dict) and isinstance(raw.get("data"), list):
+            return raw["data"]
+        return []
+
+    @staticmethod
+    def _listing_is_empty(raw: Any) -> bool:
+        """Tell whether a listing should trigger the ``/account`` fallback.
+
+        Empty means falsy, or a nested container whose ``data`` is an empty
+        list. Malformed truthy listings are not empty.
+        """
+        if not raw:
+            return True
+        return isinstance(raw, dict) and isinstance(raw.get("data"), list) and not raw["data"]
 
     @staticmethod
     def _networks_from_account(account_response: Dict[str, Any]) -> List[Any]:
@@ -737,7 +830,7 @@ class EeroClient:
         return str(net_id) if net_id is not None else None
 
     async def _merge_admin_networks(
-        self, response: Dict[str, Any], networks: Union[List[Any], Dict[str, Any]]
+        self, response: Dict[str, Any], networks: Any
     ) -> Tuple[Dict[str, Any], bool]:
         """Append networks listed on ``/account`` but missing from ``/networks``.
 
@@ -758,7 +851,8 @@ class EeroClient:
         Returns:
             A ``(response, cacheable)`` tuple: ``response`` with any
             admin-only networks appended to its list, and whether it is
-            complete enough to cache. A nested container keeps its shape.
+            complete enough to cache. A nested container keeps its shape; its
+            ``count`` key, if present, is set to the merged length.
         """
         # data["networks"] may be the nested {"count": N, "data": [...]}
         # container (see wiki/Raw-Response-Format.md); merge into its list.
@@ -785,11 +879,17 @@ class EeroClient:
             return response, True
 
         merged = owned + extra
-        listing = {**container, "data": merged} if container is not None else merged
+        if container is None:
+            listing: Any = merged
+        else:
+            listing = {**container, "data": merged}
+            if "count" in container:
+                listing["count"] = len(merged)
         data = response.get("data")
         if isinstance(data, dict):
-            list_key = "networks" if data.get("networks") else "data"
-            return {**response, "data": {**data, list_key: listing}}, True
+            # Write back under the key the listing was read from.
+            list_key, _ = self._networks_listing(response)
+            return {**response, "data": {**data, list_key or "data": listing}}, True
         return {**response, "data": listing}, True
 
     async def get_network(
@@ -3676,7 +3776,7 @@ class EeroClient:
         cannot restore the pre-write response.
         """
         self._cache_epoch += 1
-        self._cache["account"] = {"data": None, "timestamp": 0}
+        self._cache.pop("account", None)
 
     async def set_account_name(self, name: str) -> Dict[str, Any]:
         """Set the account name - returns raw Eero API response (unverified write)."""

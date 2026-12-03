@@ -21,7 +21,7 @@ When `network_id` is omitted (or `None`), `EeroClient._ensure_network_id` resolv
 
 1. **Explicit argument** — if `network_id` was passed and is truthy, use it.
 2. **Preferred network** — fall back to `self._preferred_network_id` (set via `set_preferred_network()`, or auto-populated as a side effect of `get_networks()` — see below).
-3. **Auto-discovery** — only for the 24 methods listed below, and only if neither of the above is set: fetch `get_networks()`, pull the first entry from `data["networks"]` (or `data["data"]`, or a bare list `data`), and extract its ID (`id` field, or the trailing segment of `url`).
+3. **Auto-discovery** — only for the 24 methods listed below, and only if neither of the above is set: fetch `get_networks()`, pull the first entry from `data["networks"]` (or `data["data"]`, or a bare list `data`; the nested `{"count": N, "data": [...]}` container is handled too), and extract its ID (`id` field, or the trailing segment of `url`).
 4. **Failure** — if none of the above yields an ID, raises `EeroException("No network ID provided and no preferred network set")`.
 
 ```python
@@ -124,9 +124,9 @@ The value found this way is dropped when the session changes (see above); it is 
 
 This means the very first call you make against a multi-network account — even a read-only one — can silently pin every subsequent call (that omits `network_id`) to that first network.
 
-If `/networks` comes back empty, `get_networks()` consults `/account` for the network list. When that fallback read fails — `EeroAuthenticationException`, `EeroRateLimitException`, a timeout, a transport error, or an API error — the exception propagates and nothing is cached or auto-selected, because a failed read says nothing about whether the account has networks. Only a successful fallback that finds none yields an empty, cacheable result.
+If `/networks` comes back empty (an empty list, or a nested container whose `data` is an empty list), `get_networks()` consults `/account` for the network list. When that fallback read fails — `EeroAuthenticationException`, `EeroRateLimitException`, a timeout, a transport error, or an API error — the exception propagates and nothing is cached or auto-selected, because a failed read says nothing about whether the account has networks. Only a successful fallback that finds none yields an empty, cacheable result.
 
-`/networks` lists only the networks the account **owns**. Networks the account was invited to as an **admin** (eero Multi-Admin) appear only on `/account`, so when `/networks` is not empty `get_networks()` also reads `/account` and appends any networks missing from the owned list. Owned networks stay first, so auto-selection still picks the first owned network. A fresh cached `/account` response is reused rather than refetched. If that `/account` read fails, the error is logged at debug level and the owned networks are returned but not cached, so the next call tries again.
+`/networks` lists only the networks the account **owns**. Networks the account was invited to as an **admin** (eero Multi-Admin) appear only on `/account`, so when `/networks` is not empty `get_networks()` also reads `/account` and appends any networks missing from the owned list. Owned networks stay first, so auto-selection still picks the first owned network. When the listing is the nested `{"count": N, "data": [...]}` container (under `data["networks"]` or `data["data"]`), the admin networks are added to its inner list, the listing is written back under the key it came from, and, if the container has a `count` key, `count` is recomputed to the merged length; with nothing to append the response is unchanged. A fresh cached `/account` response is reused rather than refetched. If that `/account` read fails, the error is logged at debug level and the owned networks are returned but not cached, so the next call tries again.
 
 ---
 
