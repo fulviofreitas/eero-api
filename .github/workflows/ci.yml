@@ -46,6 +46,7 @@ jobs:
       - name: 📥 Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: 🔎 Check for non-docs changes
@@ -78,6 +79,7 @@ jobs:
       - name: 📥 Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: 📝 Validate commits
@@ -99,6 +101,8 @@ jobs:
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: 🐍 Setup Python
         uses: fulviofreitas/workflow-arsenal/.github/actions/setup-python@6cd3fe0adc3d6fc196ebd3819005786f60f75e6a # v1.0.1
@@ -124,6 +128,8 @@ jobs:
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: 🐍 Setup Python
         uses: fulviofreitas/workflow-arsenal/.github/actions/setup-python@6cd3fe0adc3d6fc196ebd3819005786f60f75e6a # v1.0.1
@@ -152,6 +158,7 @@ jobs:
       - name: 📥 Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: 🐍 Setup Python
@@ -183,6 +190,8 @@ jobs:
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: 🐍 Setup Python
         uses: fulviofreitas/workflow-arsenal/.github/actions/setup-python@6cd3fe0adc3d6fc196ebd3819005786f60f75e6a # v1.0.1
@@ -206,19 +215,21 @@ jobs:
 
     steps:
       - name: 🔍 Check all jobs passed
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          COMMITLINT: ${{ needs.commitlint.result }}
+          LINT: ${{ needs.lint.result }}
+          TYPECHECK: ${{ needs.type-check.result }}
+          TEST: ${{ needs.test.result }}
+          SECURITY: ${{ needs.security.result }}
         run: |
           # Docs-only change: only Commit Lint ran, everything else was skipped on purpose
-          if [[ "${{ needs.changes.result }}" == "success" && "${{ needs.changes.outputs.code }}" == "false" ]]; then
+          if [[ "$CHANGES_RESULT" == "success" && "$CODE_CHANGED" == "false" ]]; then
             echo "## 🧪 CI Pipeline Summary" >> $GITHUB_STEP_SUMMARY
-            echo "📄 Docs-only change: lint, test, security and build jobs skipped. Commit Lint: ${{ needs.commitlint.result }}" >> $GITHUB_STEP_SUMMARY
-            [[ "${{ needs.commitlint.result }}" == "success" ]] && exit 0 || exit 1
+            echo "📄 Docs-only change: lint, test, security and build jobs skipped. Commit Lint: ${COMMITLINT}" >> $GITHUB_STEP_SUMMARY
+            [[ "$COMMITLINT" == "success" ]] && exit 0 || exit 1
           fi
-
-          COMMITLINT="${{ needs.commitlint.result }}"
-          LINT="${{ needs.lint.result }}"
-          TYPECHECK="${{ needs.type-check.result }}"
-          TEST="${{ needs.test.result }}"
-          SECURITY="${{ needs.security.result }}"
 
           cat >> $GITHUB_STEP_SUMMARY << EOF
           ## 🧪 CI Pipeline Summary
