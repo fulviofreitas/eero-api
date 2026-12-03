@@ -69,10 +69,12 @@ another. Only the cache key is canonicalised; requests still carry the value you
 
 ### Expired entries are pruned on access
 
-Checking an entry whose TTL has elapsed deletes it (a keyed entry) or resets it to empty (the
-single-entry `account` and `networks` sections), so a long-lived client does not accumulate stale
-copies of devices or profiles it no longer reads. Entries that are never read again stay in memory
-until `clear_cache()` or a write removes them.
+Checking an entry whose TTL has elapsed removes it, whether it is a keyed entry or one of the
+single-entry `account` and `networks` sections, and no placeholder is left behind. A long-lived
+client therefore does not accumulate stale copies of devices or profiles it no longer reads. Entries
+that are never read again stay in memory until `clear_cache()` or a write removes them. An entry
+counts as fresh only if it holds data and is younger than `cache_timeout`, measured with a monotonic
+clock, so freshness does not depend on how long the host has been up.
 
 ---
 
@@ -141,7 +143,7 @@ populating the cache — at worst one extra request for the next caller.
 
 > ⚠️ **Gotcha:** Not every write invalidates a related read. Confirmed **not** invalidated by this SDK version, despite mutating server-side state that a cached read reflects:
 > - `set_nightlight_brightness` / `set_nightlight_schedule` — these delegate to `set_nightlight`, so they *do* invalidate the eeros list; listed here only because their names are not in the table
-> - `set_account_email`, `set_account_phone`, `set_push_settings` — do **not** invalidate the `account` entry (the first two only *start* a change; the matching `verify_*` call does invalidate it). `set_account_name`, `verify_account_email`, `verify_account_phone` and `set_account_consents` *do* reset the `account` entry, and also stop a `get_account()` already in flight from repopulating it.
+> - `set_account_email`, `set_account_phone`, `set_push_settings` — do **not** invalidate the `account` entry (the first two only *start* a change; the matching `verify_*` call does invalidate it). `set_account_name`, `verify_account_email`, `verify_account_phone` and `set_account_consents` *do* remove the `account` entry, and also stop a `get_account()` already in flight from repopulating it.
 > - `mark_notifications_read`, the invite/member writes, the power-saving schedule writes, the backup-access-point writes, `set_subnet_content_filters`, `set_pppoe`, `led_cycle` — nothing is invalidated; none of the reads they affect are cached anyway
 >
 > **Workaround**: after any write whose effect you need to see immediately, call the corresponding getter with `refresh_cache=True` (or, for uncached reads, simply call it — it is always fresh) rather than trusting the cache to have been cleared for you:

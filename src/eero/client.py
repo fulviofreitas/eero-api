@@ -26,6 +26,12 @@ _LOGGER = logging.getLogger(__name__)
 _MAC_SEPARATORS = str.maketrans("", "", ":-.")
 _MAC_HEX = re.compile(r"[0-9a-fA-F]{12}")
 
+#: Cache sections that hold a single entry; every other section maps a
+#: caller-derived subkey to an entry. clear_cache() relies on this list rather
+#: than inspecting a section's contents, which a subkey such as "data" could
+#: imitate.
+_SINGLE_ENTRY_SECTIONS = frozenset({"account", "networks"})
+
 
 class EeroClient:
     """High-level client for interacting with Eero networks.
@@ -52,6 +58,11 @@ class EeroClient:
     is the value returned directly from a fresh (non-cached) domain-API
     call: that object is handed to the caller exactly as the domain API
     produced it, and only the copy stored in the cache is independent of it.
+
+    Cache entries are ``{"data": <response>, "timestamp": <monotonic>}``. An
+    expired, cleared or invalidated entry is removed outright rather than
+    replaced by a placeholder, so an entry's presence and freshness always
+    mean it holds data, whatever the host uptime.
 
     Session lifecycle: the client can be used as ``async with EeroClient() as
     client`` or opened and released manually with ``__aenter__()`` and
@@ -116,9 +127,10 @@ class EeroClient:
         # True only after set_preferred_network(); a value found by discovery
         # leaves this False and is dropped when the session changes.
         self._preferred_network_explicit = False
+        # Keyed sections ("network", "eeros", "devices", "profiles") map a
+        # subkey to an entry; single-entry sections ("account", "networks")
+        # are absent until stored. An entry is always {"data", "timestamp"}.
         self._cache: Dict[str, Dict] = {
-            "account": {"data": None, "timestamp": 0},
-            "networks": {"data": None, "timestamp": 0},
             "network": {},
             "eeros": {},
             "devices": {},
@@ -169,9 +181,15 @@ class EeroClient:
                 single entry.
 
         Returns:
-            True when a fresh entry is present. An expired keyed entry is
-            deleted and an expired single-entry section is reset to its empty
-            state, so this check has the side effect of evicting them.
+            True only for a well-formed entry (a dict with a numeric
+            ``timestamp`` and non-None ``data``) younger than the cache
+            timeout. A cached response is always a JSON object, so
+            ``data is None`` never denotes a valid value. An expired entry is
+            removed (the section key for a single-entry section, the subkey
+            for a keyed one), so this check has the side effect of evicting
+            it; no placeholder is left behind. A malformed or data-less entry
+            is reported invalid but left in place; the next store for that
+            key replaces it.
         """
         if cache_key not in self._cache:
             return False
@@ -183,15 +201,18 @@ class EeroClient:
                 return False
             cache_entry = self._cache[cache_key][subkey]
 
-        if not cache_entry or "timestamp" not in cache_entry:
+        if not isinstance(cache_entry, dict) or cache_entry.get("data") is None:
+            return False
+        timestamp = cache_entry.get("timestamp")
+        if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
             return False
 
-        if (time.monotonic() - cache_entry["timestamp"]) < self._cache_timeout:
+        if (time.monotonic() - timestamp) < self._cache_timeout:
             return True
         # Expired: drop the stale copy now so a long-lived client does not
         # accumulate entries it will never serve again.
         if subkey is None:
-            self._cache[cache_key] = {"data": None, "timestamp": 0}
+            self._cache.pop(cache_key, None)
         else:
             del self._cache[cache_key][subkey]
         return False
@@ -251,11 +272,17 @@ class EeroClient:
         return copy.deepcopy(cache_entry.get("data"))
 
     def clear_cache(self) -> None:
-        """Clear all cached data."""
+        """Clear all cached data.
+
+        Single-entry sections are removed and keyed sections are reset to
+        empty, so no entry survives that could be treated as valid. Also
+        advances the cache epoch so a read already in flight cannot restore a
+        pre-clear response.
+        """
         self._cache_epoch += 1
-        for cache_key in self._cache:
-            if isinstance(self._cache[cache_key], dict) and "data" in self._cache[cache_key]:
-                self._cache[cache_key]["data"] = None
+        for cache_key in list(self._cache):
+            if cache_key in _SINGLE_ENTRY_SECTIONS:
+                del self._cache[cache_key]
             else:
                 self._cache[cache_key] = {}
 
@@ -3749,7 +3776,7 @@ class EeroClient:
         cannot restore the pre-write response.
         """
         self._cache_epoch += 1
-        self._cache["account"] = {"data": None, "timestamp": 0}
+        self._cache.pop("account", None)
 
     async def set_account_name(self, name: str) -> Dict[str, Any]:
         """Set the account name - returns raw Eero API response (unverified write)."""
