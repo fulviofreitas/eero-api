@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.5.3](https://github.com/fulviofreitas/eero-api/compare/v8.5.2...v8.5.3) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* **power-saving:** send capitalised day names, mark 2026-12-03 verified writes ([#223](https://github.com/fulviofreitas/eero-api/issues/223)) ([62a88f8](https://github.com/fulviofreitas/eero-api/commit/62a88f8737424a44675b231ba9efb44c78656e98))
+
 ## [8.5.2](https://github.com/fulviofreitas/eero-api/compare/v8.5.1...v8.5.2) (2026-12-03)
 
 ### 🐛 Bug Fixes
