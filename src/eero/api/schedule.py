@@ -23,14 +23,16 @@ Live-verified 2026-12-01 against a throwaway profile:
   `ScheduleAPI.update_schedule` therefore reads, merges and writes all five
   fields.
 
+Live-verified 2026-12-03: `ScheduleAPI.update_schedule`'s all-five-field PUT
+(including ``enabled`` preserved when not supplied) read back correctly, with
+no node reboot, so it no longer logs the uncharacterised-write warning.
+
 .. warning::
-    `ScheduleAPI.update_schedule` is a non-atomic read-modify-write and still
-    logs a warning via `eero.api._writes.warn_uncharacterised_write`: a PUT
-    body carrying all five fields has not been sent live. Do not retry a
-    failed write.
+    `ScheduleAPI.update_schedule` is a non-atomic read-modify-write. Do not
+    retry a failed write.
 """
 
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlsplit
 
 from ..const import API_ENDPOINT, API_VERSION_DEFAULT
@@ -41,8 +43,9 @@ from ..exceptions import (
     EeroValidationException,
 )
 from ..logging import get_secure_logger
+from ._days import ALL_DAYS, WEEKDAYS, WEEKEND, _normalise_days
 from ._params import resolve_nested_url
-from ._writes import as_envelope, warn_uncharacterised_write
+from ._writes import as_envelope
 from .auth import AuthAPI
 from .base import AuthenticatedAPI
 from .links import require_family_path, resource_url, self_url
@@ -53,50 +56,6 @@ _LOGGER = get_secure_logger(__name__)
 _SCHEDULE_FAMILY = "networks/{id}/profiles/{id}/schedules/{id}"
 _UPDATE_FIELDS = ("name", "days", "start", "end", "enabled")
 _PROFILE_FAMILY = "networks/{id}/profiles/{id}"
-
-#: All seven days, used as the default scope for `enable_bedtime`. The API
-#: requires the capitalised form.
-ALL_DAYS = (
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-)
-
-WEEKDAYS = ALL_DAYS[:5]
-WEEKEND = ALL_DAYS[5:]
-
-_DAYS_BY_LOWER = {day.lower(): day for day in ALL_DAYS}
-
-
-def _normalise_days(days: Any) -> List[str]:
-    """Return ``days`` as the capitalised names the API requires.
-
-    Args:
-        days: A non-empty list or tuple of English day names in any case
-            (``"monday"``, ``"MONDAY"``, ``"Monday"``).
-
-    Returns:
-        The same days, in the same order, capitalised (``"Monday"``).
-
-    Raises:
-        EeroValidationException: If ``days`` is not a list or tuple, is
-            empty, or contains anything other than the seven day names.
-    """
-    if isinstance(days, str) or not isinstance(days, Sequence) or not days:
-        raise EeroValidationException("days", "must be a non-empty list of day names")
-    normalised: List[str] = []
-    for day in days:
-        canonical = _DAYS_BY_LOWER.get(day.strip().lower()) if isinstance(day, str) else None
-        if canonical is None:
-            raise EeroValidationException(
-                "days", f"each day must be one of {', '.join(ALL_DAYS)} (any case)"
-            )
-        normalised.append(canonical)
-    return normalised
 
 
 def _resolve_schedule_url(schedule: Any) -> str:
@@ -418,9 +377,9 @@ class ScheduleAPI(AuthenticatedAPI):
             Live-verified 2026-12-01: a PUT with ``name``, ``days``, ``start``
             and ``end`` and no ``enabled`` renamed the pause and reset
             ``enabled`` to true; a PUT with only ``name`` was refused with
-            400. A PUT carrying all five fields including ``enabled``, which
-            is what this method sends, has not been sent live, so it still
-            logs `warn_uncharacterised_write`.
+            400. Live-verified 2026-12-03: the all-five-field PUT this method
+            sends read back correctly, and a disabled pause stayed disabled
+            when ``enabled`` was not supplied.
 
             The read-modify-write is not atomic: a change made by someone
             else between the read and the write is overwritten. Never retry
@@ -482,7 +441,6 @@ class ScheduleAPI(AuthenticatedAPI):
                 "whole schedule, so no request was sent",
             )
 
-        warn_uncharacterised_write(_LOGGER, "update_schedule")
         _LOGGER.debug("Updating schedule at %s: %s", url, sorted(changes))
         return await self.put(url, auth_token=auth_token, json=payload)
 

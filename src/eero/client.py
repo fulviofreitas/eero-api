@@ -1536,6 +1536,8 @@ class EeroClient:
     ) -> Dict[str, Any]:
         """Create a new profile on the network - returns raw Eero API response.
 
+        Live-verified 2026-12-03 (read-back, no node reboot).
+
         Args:
             name: Name for the new profile
             devices: Optional list of device URLs to assign at creation time.
@@ -1587,6 +1589,8 @@ class EeroClient:
         """Delete a profile from the network - returns raw Eero API response.
 
         Devices previously assigned to this profile will become unassigned.
+        Live-verified 2026-12-03 on a throwaway profile (read-back, no node
+        reboot).
 
         Args:
             profile_id: ID of the profile to delete
@@ -2815,13 +2819,14 @@ class EeroClient:
         omitted ``enabled`` resets the pause to enabled), so this reads the
         profile, merges the supplied fields over the pause's current
         ``name``, ``days``, ``start``, ``end`` and ``enabled``, and PUTs all
-        five. The response is the full PROFILE envelope.
+        five. The response is the full PROFILE envelope. Live-verified
+        2026-12-03 by read-back, including ``enabled`` being preserved when
+        not supplied.
 
         .. warning::
             The read-modify-write is not atomic: a concurrent edit made
-            between the read and the write is overwritten. A PUT carrying all
-            five fields has not been sent live (a PUT without ``enabled``
-            was verified 2026-12-01). Do not retry on failure.
+            between the read and the write is overwritten. Do not retry on
+            failure.
 
         Args:
             schedule: The pause's own path/absolute URL (the ``url`` of an
@@ -3654,7 +3659,10 @@ class EeroClient:
             is a premium (Eero Plus / Eero Secure) feature. It may raise
             ``EeroPremiumRequiredException`` if the API reports premium is
             required, or it may return 200 and change nothing; read back to
-            confirm. It applies only when
+            confirm. Observed 2026-12-03 with
+            ``premium_dns.dns_policies_enabled`` false: the write returned 2xx
+            and changed nothing on read-back (it stays unverified with the
+            subsystem on). It applies only when
             the network's DNS-policy subsystem is enabled
             (``premium_dns.dns_policies_enabled``); ``capable: true`` under
             the network's ``capabilities`` only means the feature is
@@ -3980,12 +3988,18 @@ class EeroClient:
         network_id: Optional[str] = None,
         *,
         name: str,
-        days: Any,
+        days: List[str],
         start_time: str,
         end_time: str,
         enabled: bool = True,
     ) -> Dict[str, Any]:
-        """Create a power-saving schedule - returns raw Eero API response (unverified write)."""
+        """Create a power-saving schedule - returns raw Eero API response.
+
+        Live-verified 2026-12-03 (read-back, no node reboot). ``days`` must be
+        full day names; any case is accepted and sent capitalised (the API
+        refuses ``"mon"`` and ``"monday"``). Anything else raises
+        ``EeroValidationException`` before any request.
+        """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
         return await self._api.power_saving.create_schedule(
             network_id,
@@ -4002,12 +4016,17 @@ class EeroClient:
         network_id: Optional[str] = None,
         *,
         name: Optional[str] = None,
-        days: Optional[Any] = None,
+        days: Optional[List[str]] = None,
         start_time: Optional[str] = None,
         end_time: Optional[str] = None,
         enabled: Optional[bool] = None,
     ) -> Dict[str, Any]:
-        """Update a power-saving schedule - returns raw Eero API response (unverified write)."""
+        """Update a power-saving schedule - returns raw Eero API response.
+
+        Live-verified 2026-12-03: a partial update changes only the supplied
+        fields. ``days`` (when supplied) is normalised like
+        `create_power_saving_schedule`.
+        """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
         return await self._api.power_saving.update_schedule(
             network_id,
@@ -4022,7 +4041,10 @@ class EeroClient:
     async def delete_power_saving_schedule(
         self, schedule_id: str, network_id: Optional[str] = None
     ) -> Dict[str, Any]:
-        """Delete a power-saving schedule - returns raw Eero API response (unverified write)."""
+        """Delete a power-saving schedule - returns raw Eero API response.
+
+        Live-verified 2026-12-03 (read-back, no node reboot).
+        """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
         return await self._api.power_saving.delete_schedule(network_id, schedule_id)
 
