@@ -109,8 +109,9 @@ three different shapes:
 | `data["networks"]` is an **object** wrapping `{"count": N, "data": [...]}` | Seen in the wild on the live Cloud API; supported by `get_networks()` and auto-discovery |
 | `data` is a **bare list** | Seen on some accounts |
 
-> **Note:** `get_networks()` and `_ensure_network_id` auto-discovery (used by any `EeroClient`
-> method called without `network_id=`) accept all three shapes, including the nested
+> **Note:** `get_networks()` and `_ensure_network_id` auto-discovery (used only by the
+> [`EeroClient` methods that auto-discover](Network-Targeting#methods-that-auto-discover-24-total)
+> when called without `network_id=`) accept all three shapes, including the nested
 > `{"count": N, "data": [...]}` container. Earlier releases raised `KeyError: 0` on the nested
 > container; that is fixed in v8.5.1, and calling `set_preferred_network()` before
 > `get_networks()` is no longer needed as a workaround. An empty nested container is treated
