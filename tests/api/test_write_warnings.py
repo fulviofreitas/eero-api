@@ -144,6 +144,28 @@ _VERIFIED_WRITE_ALLOWLIST = {
     # each removal to delete_schedule -- allowlisted above -- so it never
     # emits the warning either.
     ("ScheduleAPI", "clear_profile_schedule"),
+    # profiles.py: create_profile and delete_profile were live-verified on
+    # 2026-12-03 (evidence: eero-api-context
+    # claude/research/live-verify-2026-12-03/findings.md, P1/P2): a POST of
+    # {"name": ...} created a throwaway profile (read back: 0 devices, empty
+    # `schedule`) and a DELETE of its own URL removed it (profile count back
+    # to the original); no node's reboot marker moved.
+    ("ProfilesAPI", "create_profile"),
+    ("ProfilesAPI", "delete_profile"),
+    # schedule.py: update_schedule's all-five-field read-merge-write PUT was
+    # live-verified on 2026-12-03 (same findings, S2-S7): rename, day/time
+    # change, enable/disable, and an unsupplied `enabled` preserved, each
+    # confirmed by read-back of the profile's `schedule` array; no reboot.
+    ("ScheduleAPI", "update_schedule"),
+    # power_saving.py: create_schedule, update_schedule (partial) and
+    # delete_schedule were live-verified on 2026-12-03 (same findings, W2,
+    # W3, W5) by read-back of `get_power_saving_schedules`, on a disabled
+    # schedule with power saving off; no reboot. `days` must be capitalised
+    # full names (W1/W4/W6: "mon" and "monday" refused). set_power_saving, the
+    # on/off toggle, was NOT exercised and keeps its warning.
+    ("PowerSavingAPI", "create_schedule"),
+    ("PowerSavingAPI", "update_schedule"),
+    ("PowerSavingAPI", "delete_schedule"),
 }
 
 # Per-(method name, parameter name) placeholder overrides for parameters
@@ -167,6 +189,7 @@ _PARAM_OVERRIDES = {
     ("update_reservation", "reservation"): "/2.2/networks/net/reservations/r1",
     # A bare schedule id is refused (it cannot name its network and profile).
     ("update_schedule", "schedule"): "/2.2/networks/net/profiles/p1/schedules/s1",
+    ("create_schedule", "days"): ["Monday"],
     ("delete_schedule", "schedule"): "/2.2/networks/net/profiles/p1/schedules/s1",
     # A non-empty, known flag; `{}` is rejected before the warning.
     ("set_profile_content_filters", "filters"): {"safe_search_enabled": True},
@@ -399,3 +422,58 @@ class TestEveryWriteWarnsOrIsAllowlisted:
         """Sanity check the discovery walk itself finds a realistic number of classes."""
         discovered = list(_iter_api_classes())
         assert len(discovered) >= 30
+
+
+# Methods whose warning must survive: not live-verified (or only partly).
+_STILL_WARNING = [
+    # The "update profile" warning lives in ProfilesAPI._update_profile.
+    ("ProfilesAPI", "pause_profile"),
+    ("ProfilesAPI", "rename_profile"),
+    ("ProfilesAPI", "set_profile_devices"),
+    ("PowerSavingAPI", "set_power_saving"),
+    ("DnsPoliciesAPI", "set_profile_content_filters"),
+]
+
+_NEWLY_VERIFIED = [
+    ("ProfilesAPI", "create_profile"),
+    ("ProfilesAPI", "delete_profile"),
+    ("ScheduleAPI", "update_schedule"),
+    ("PowerSavingAPI", "create_schedule"),
+    ("PowerSavingAPI", "update_schedule"),
+    ("PowerSavingAPI", "delete_schedule"),
+]
+
+
+class TestLiveVerified20261203:
+    """The 2026-12-03 live verification: which warnings go, which stay."""
+
+    @staticmethod
+    def _cls(name):
+        return next(c for c in _iter_api_classes() if c.__name__ == name)
+
+    @pytest.mark.parametrize("class_name, method_name", _NEWLY_VERIFIED)
+    def test_newly_verified_writes_are_allowlisted(self, class_name, method_name):
+        assert (class_name, method_name) in _VERIFIED_WRITE_ALLOWLIST
+
+    @pytest.mark.parametrize("class_name, method_name", _STILL_WARNING)
+    def test_unverified_writes_are_not_allowlisted(self, class_name, method_name):
+        assert (class_name, method_name) not in _VERIFIED_WRITE_ALLOWLIST
+        assert any(
+            c.__name__ == class_name and m == method_name for c, m in _CASES
+        ), f"{class_name}.{method_name} is no longer exercised by the warning walk"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("class_name, method_name", _NEWLY_VERIFIED)
+    async def test_newly_verified_writes_do_not_warn(
+        self, _mocked_transport, caplog, class_name, method_name
+    ):
+        cls = self._cls(class_name)
+        qualname = f"{class_name}.{method_name}"
+        if qualname in _GET_RESPONSE_OVERRIDES:
+            _mocked_transport.setattr(
+                BaseAPI, "get", AsyncMock(return_value=_GET_RESPONSE_OVERRIDES[qualname])
+            )
+        kwargs = _build_call_kwargs(getattr(cls, method_name))
+        with caplog.at_level(logging.WARNING):
+            await getattr(_make_instance(cls), method_name)(**kwargs)
+        assert not any("not been fully characterised" in m for m in caplog.messages)

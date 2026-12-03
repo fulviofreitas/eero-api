@@ -588,14 +588,12 @@ class TestScheduleAPIUpdateSchedule:
         assert _calls(routed) == [("GET", _PROFILE_URL), ("PUT", _S1_URL)]
 
     @pytest.mark.asyncio
-    async def test_update_still_emits_uncharacterised_write_warning(
-        self, schedule_api, routed, caplog
-    ):
+    async def test_update_is_live_verified_and_emits_no_warning(self, schedule_api, routed, caplog):
+        """Live-verified 2026-12-03: the all-five-field PUT no longer warns."""
         with caplog.at_level(logging.WARNING, logger="eero.api.schedule"):
             await schedule_api.update_schedule(_S1_PATH, name="x")
 
-        warnings = [r for r in caplog.records if "not been fully characterised" in r.getMessage()]
-        assert len(warnings) == 1
+        assert not any("not been fully characterised" in r.getMessage() for r in caplog.records)
 
     @pytest.mark.asyncio
     async def test_warning_is_not_emitted_when_the_schedule_is_not_found(

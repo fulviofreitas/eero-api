@@ -5,7 +5,8 @@ Tests cover:
   uncharacterised-write warning
 - get_schedules: verified read
 - create_schedule / update_schedule / delete_schedule: JSON bodies, URL
-  construction, the uncharacterised-write warning
+  construction, day-name normalisation, and no uncharacterised-write
+  warning (live-verified 2026-12-03)
 - Not-authenticated errors on every method
 """
 
@@ -128,7 +129,7 @@ class TestPowerSavingAPICreateSchedule:
 
     @pytest.mark.asyncio
     async def test_create_schedule_sends_json(self, power_saving_api, mock_session, caplog):
-        """Test create_schedule POSTs the schedule fields and warns."""
+        """Test create_schedule POSTs the capitalised schedule fields, with no warning."""
         mock_session.request.return_value = create_mock_response(
             200, {"meta": {"code": 200}, "data": {}}
         )
@@ -137,7 +138,7 @@ class TestPowerSavingAPICreateSchedule:
             await power_saving_api.create_schedule(
                 "network_123",
                 name="Overnight",
-                days=["MON", "TUE"],
+                days=["Monday", "Tuesday"],
                 start_time="22:00",
                 end_time="06:00",
             )
@@ -147,14 +148,50 @@ class TestPowerSavingAPICreateSchedule:
         assert call_args.args[1].endswith("/2.2/networks/network_123/power_saving/schedules")
         assert call_args.kwargs["json"] == {
             "name": "Overnight",
-            "days": ["MON", "TUE"],
+            "days": ["Monday", "Tuesday"],
             "start_time": "22:00",
             "end_time": "06:00",
             "enabled": True,
         }
-        assert any(
-            "create power saving schedule for network" in message for message in caplog.messages
+        assert not any("not been fully characterised" in m for m in caplog.messages)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "given, expected",
+        [
+            (["monday"], ["Monday"]),
+            (["MONDAY", "tuesday"], ["Monday", "Tuesday"]),
+            ([" sunday "], ["Sunday"]),
+        ],
+    )
+    async def test_create_schedule_capitalises_days(
+        self, power_saving_api, mock_session, given, expected
+    ):
+        """Any-case full day names are POSTed capitalised."""
+        mock_session.request.return_value = create_mock_response(
+            200, {"meta": {"code": 200}, "data": {}}
         )
+
+        await power_saving_api.create_schedule(
+            "network_123", name="x", days=given, start_time="02:00", end_time="03:00"
+        )
+
+        assert mock_session.request.call_args.kwargs["json"]["days"] == expected
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "bad", [["mon"], ["Mon"], ["funday"], [], "Monday", None, [1], ["Monday", None]]
+    )
+    async def test_create_schedule_rejects_bad_days_without_a_request(
+        self, power_saving_api, mock_session, bad
+    ):
+        """Abbreviations and non-strings are refused before any request is sent."""
+        with pytest.raises(EeroValidationException):
+            await power_saving_api.create_schedule(
+                "network_123", name="x", days=bad, start_time="02:00", end_time="03:00"
+            )
+
+        mock_session.request.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_create_schedule_not_authenticated(self, power_saving_api):
@@ -174,7 +211,7 @@ class TestPowerSavingAPIUpdateSchedule:
     async def test_update_schedule_sends_only_given_fields(
         self, power_saving_api, mock_session, caplog
     ):
-        """Test update_schedule PUTs only the supplied fields and warns."""
+        """Test update_schedule PUTs only the supplied fields, with no warning and no days key."""
         mock_session.request.return_value = create_mock_response(
             200, {"meta": {"code": 200}, "data": {}}
         )
@@ -188,10 +225,35 @@ class TestPowerSavingAPIUpdateSchedule:
             "/2.2/networks/network_123/power_saving/schedules/schedule_001"
         )
         assert call_args.kwargs["json"] == {"enabled": False}
-        assert any(
-            "update power saving schedule for network" in message for message in caplog.messages
+        assert "days" not in call_args.kwargs["json"]
+        assert not any("not been fully characterised" in m for m in caplog.messages)
+
+    @pytest.mark.asyncio
+    async def test_update_schedule_capitalises_supplied_days(self, power_saving_api, mock_session):
+        """Supplied days are PUT capitalised alongside the other supplied fields."""
+        mock_session.request.return_value = create_mock_response(
+            200, {"meta": {"code": 200}, "data": {}}
         )
-        assert not any("schedule_001" in message for message in caplog.messages)
+
+        await power_saving_api.update_schedule(
+            "network_123", "schedule_001", name="n", days=["tuesday", "SATURDAY"]
+        )
+
+        assert mock_session.request.call_args.kwargs["json"] == {
+            "name": "n",
+            "days": ["Tuesday", "Saturday"],
+        }
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("bad", [["mon"], ["monday", "xyz"], [], "Monday", [1]])
+    async def test_update_schedule_rejects_bad_days_without_a_request(
+        self, power_saving_api, mock_session, bad
+    ):
+        """Bad days are refused before any request is sent."""
+        with pytest.raises(EeroValidationException):
+            await power_saving_api.update_schedule("network_123", "schedule_001", days=bad)
+
+        mock_session.request.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_update_schedule_rejects_no_fields(self, power_saving_api):
@@ -213,7 +275,7 @@ class TestPowerSavingAPIDeleteSchedule:
 
     @pytest.mark.asyncio
     async def test_delete_schedule_sends_delete(self, power_saving_api, mock_session, caplog):
-        """Test delete_schedule DELETEs the schedule sub-resource and warns."""
+        """Test delete_schedule DELETEs the schedule sub-resource, with no warning."""
         mock_session.request.return_value = create_mock_response(
             200, {"meta": {"code": 200}, "data": {}}
         )
@@ -226,10 +288,7 @@ class TestPowerSavingAPIDeleteSchedule:
         assert call_args.args[1].endswith(
             "/2.2/networks/network_123/power_saving/schedules/schedule_001"
         )
-        assert any(
-            "delete power saving schedule for network" in message for message in caplog.messages
-        )
-        assert not any("schedule_001" in message for message in caplog.messages)
+        assert not any("not been fully characterised" in m for m in caplog.messages)
 
     @pytest.mark.asyncio
     async def test_delete_schedule_not_authenticated(self, power_saving_api):

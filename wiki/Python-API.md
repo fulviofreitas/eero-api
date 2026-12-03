@@ -363,7 +363,8 @@ capitalised (`Monday` … `Sunday`); any case is accepted and the SDK sends the 
 (lowercase is refused by the API with 400), and `ALL_DAYS` / `WEEKDAYS` / `WEEKEND` are
 capitalised. `create_schedule` and `delete_schedule` were live-verified on 2026-12-01 and log no
 warning (no node rebooted in that verification — one network, not a guarantee); `update_schedule`
-still logs the unverified-write warning, because a PUT carrying all five fields was not sent live.
+was live-verified on 2026-12-03 (the all-five-field PUT, `enabled` preserved when not supplied) and
+logs no warning either.
 `create_schedule` and `update_schedule` return the full profile envelope, not the pause.
 
 ```python
@@ -396,7 +397,7 @@ an existing one, so calling them twice leaves two pauses. To change an existing 
 required, and an omitted `enabled` re-enables a disabled pause), so the SDK reads the profile,
 merges the fields you pass over the pause's current `name`, `days`, `start`, `end` and `enabled`,
 and sends all five. This is not atomic: a concurrent edit made between the read and the write is
-overwritten, and `update_schedule` is still an uncharacterised write (it logs a warning). Only a
+overwritten. Only a
 pause's own URL is accepted by `update_schedule` / `delete_schedule`: the profile envelope that
 `create_schedule` returns is refused. The schedule writes invalidate the owning profile's cache, also when the call fails (a timeout can follow a write the server applied), and never retry. Profile cache entries are keyed by bare id, so a profile read by id, path or absolute URL is evicted alike.
 
@@ -610,7 +611,8 @@ pass. Keys must be in `PROFILE_CONTENT_FILTER_FLAGS` (`from eero.api.dns_policie
 PROFILE_CONTENT_FILTER_FLAGS`) and values must be `bool`; an empty mapping, an unknown flag or a
 non-bool value raises `EeroValidationException` before any request, because the API discards
 unknown keys with a 200. It is an unverified write and logs the warning: the request shape
-follows a reported measurement; not yet verified by the maintainer.
+follows a reported measurement; not yet verified by the maintainer. Observed 2026-12-03 with
+`premium_dns.dns_policies_enabled` false: the write returned 2xx and changed nothing on read-back.
 
 - **Premium.** May raise `EeroPremiumRequiredException` if the API reports premium is required,
   or may return 200 and change nothing; read back to confirm.
@@ -633,7 +635,7 @@ current = (await client.get_profile_dns_policies("<profile-id>", network_id=None
 flags = current["unified_content_filters"]["dns_policies"]
 diff = {k: v for k, v in want.items() if flags.get(k) is not v}
 if diff:
-    await client.set_profile_content_filters("<profile-id>", diff, network_id=None)  # unverified; logs the WARNING
+    await client.set_profile_content_filters("<profile-id>", diff, network_id=None)  # unverified (2xx but no change observed with the DNS-policy subsystem off, 2026-12-03); logs the WARNING
     after = await client.get_profile_dns_policies("<profile-id>", network_id=None)    # a 200 alone proves nothing
 ```
 
@@ -822,7 +824,9 @@ is dropped after a successful write.
 await client.set_power_saving(network_id=None, enable=True, power_saving_schedule_enabled=True)   # settings-class
 
 schedules = await client.get_power_saving_schedules(network_id=None)   # verified read
-await client.create_power_saving_schedule(network_id=None, name="Night", days=[...], start_time="23:00", end_time="06:00")
+# The three schedule writes were live-verified on 2026-12-03 and log no warning. `days` takes full
+# day names in any case and is sent capitalised ("mon" is rejected client-side; the API refuses it).
+await client.create_power_saving_schedule(network_id=None, name="Night", days=["Monday", "tuesday"], start_time="23:00", end_time="06:00")
 await client.update_power_saving_schedule("<schedule-id>", network_id=None, enabled=False)
 await client.delete_power_saving_schedule("<schedule-id>", network_id=None)
 ```

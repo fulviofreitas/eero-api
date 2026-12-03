@@ -691,7 +691,10 @@ class DnsPoliciesAPI(AuthenticatedAPI):
             available, not that it is on, and is not the same as
             ``premium_dns.dns_policies_enabled``. With the subsystem off the
             API may refuse the write or return 200 and change nothing, so a
-            200 proves nothing. Whether this write restarts any node has not
+            200 proves nothing. Observed 2026-12-03 with
+            ``dns_policies_enabled`` false: the write returned 2xx and the
+            read-back was unchanged. It stays unverified with the subsystem
+            on. Whether this write restarts any node has not
             been characterised; DNS writes on this API restart the mesh. Read
             `get_profile_dns_policies` first, compare against
             ``data.unified_content_filters.dns_policies``, send only the flags

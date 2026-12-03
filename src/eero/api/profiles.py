@@ -256,7 +256,9 @@ class ProfilesAPI(AuthenticatedAPI):
         """Create a new profile on the network - returns raw Eero API response.
 
         POSTs a ``ProfileUpdateRequest``-shaped body (``devices``, ``name``,
-        ``paused``) to the network's ``profiles`` link.
+        ``paused``) to the network's ``profiles`` link. Live-verified
+        2026-12-03: a POST of ``{"name": ...}`` created the profile (read back
+        with no devices and an empty ``schedule``) and no node rebooted.
 
         Args:
             network: ID of the network to create the profile on.
@@ -297,7 +299,6 @@ class ProfilesAPI(AuthenticatedAPI):
         if paused is not None:
             payload["paused"] = paused
 
-        warn_uncharacterised_write(_LOGGER, "create profile for network")
         _LOGGER.debug("Creating profile '%s' in network %s", name, network)
         return await self.post(url, auth_token=auth_token, json=payload)
 
@@ -331,6 +332,8 @@ class ProfilesAPI(AuthenticatedAPI):
         """Delete a profile from the network - returns raw Eero API response.
 
         Devices previously assigned to this profile will become unassigned.
+        Live-verified 2026-12-03 on a throwaway profile with no devices: the
+        profile was gone on read-back and no node rebooted.
 
         Args:
             network: ID of the network the profile belongs to.
@@ -348,6 +351,5 @@ class ProfilesAPI(AuthenticatedAPI):
             raise EeroAuthenticationException("Not authenticated")
 
         url = self._profile_url(network, profile)
-        warn_uncharacterised_write(_LOGGER, "delete profile")
         _LOGGER.debug("Deleting profile %s from network %s", profile, network)
         return await self.delete(url, auth_token=auth_token)
