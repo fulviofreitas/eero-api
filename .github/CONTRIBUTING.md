@@ -1,6 +1,6 @@
 # Contributing to Eero API
 
-Thank you for your interest in contributing to Eero API! This document provides guidelines and instructions for contributing.
+Thank you for your interest in contributing to Eero API! This document provides guidelines and instructions for contributing. The full guide, including how to work on the documentation site in `docs/`, is at [eero-api-docs.pages.dev/project/contributing](https://eero-api-docs.pages.dev/project/contributing/).
 
 ## 📋 Table of Contents
 
@@ -20,9 +20,9 @@ Please be respectful and constructive in all interactions. We're all here to bui
 
 ### Prerequisites
 
-- Python 3.10 or higher
+- Python 3.12 or higher
 - [uv](https://github.com/astral-sh/uv) (recommended) or pip
-- Node.js 20+ (for commit linting in CI)
+- Node.js 22.23.4 or later (only to build the documentation site in `docs/`)
 
 ### Setup
 

@@ -1,37 +1,28 @@
 ---
 title: "updates — UpdatesAPI"
-description: "Updates API for Eero: the 3 public members of UpdatesAPI (api.updates)."
+description: "UpdatesAPI (api.updates) methods that read firmware update status, apply updates, and set the preferred update hour, with signatures, parameters, return values, and side effects."
 sidebar:
   label: "updates"
   order: 35
 ---
 
-`UpdatesAPI` is reached as `api.updates` on an [`EeroAPI`](/reference/eero-api/) instance. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Where a method takes `network_id` it is required: this layer has no preferred network and no auto-discovery (use [`EeroClient`](/reference/eero-client/) for that). The transport methods every domain class inherits (`get`, `post`, `put`, `delete`, `session`, `user_agent`, `close`) are documented once on [`EeroAPI`](/reference/eero-api/).
+Access `UpdatesAPI` as `api.updates` on an [`EeroAPI`](/reference/eero-api/) instance; every network-scoped method requires the network ID. For network resolution and caching, use the [`EeroClient` methods](/reference/client/updates/).
 
-| | |
+## Methods
+
+| Method | Description |
 |---|---|
-| Class | `UpdatesAPI` |
-| Module | `eero.api.updates` |
-| Access | `api.updates` |
-
-## Class docstring
-
-Updates API for Eero.
-
-All methods return raw, unmodified JSON responses from the Eero Cloud API.
-Response format: {"meta": {...}, "data": {...}}
-
-## Members
-
-| Member | Kind | Summary |
-|---|---|---|
-| [`apply_update`](#apply_update) | async | Apply a pending update |
-| [`get_updates`](#get_updates) | async | Get update information |
-| [`set_preferred_update_hour`](#set_preferred_update_hour) | async | Set the hour of day the network applies firmware updates |
+| [`apply_update`](#apply_update) | Apply a pending update. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`get_updates`](#get_updates) | Get update information. |
+| [`set_preferred_update_hour`](#set_preferred_update_hour) | Set the hour of day the network applies firmware updates. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### apply_update
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Apply a pending update.
 
 ```python
 async def apply_update(
@@ -41,43 +32,33 @@ async def apply_update(
 ) -> Dict[str, Any]: ...
 ```
 
-:::danger[Reboots every eero]
-Applying an update reboots every node on the network. Read `get_updates` first and only call this when an update is actually pending. Never retry on failure.
-:::
-
-:::note[Logs a WARNING]
-Logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
-
-Apply a pending update - returns raw Eero API response.
-
-Issues a POST with the two-character body `""` to the network's
-`updates` link.
-
-:::caution
-This is a reboot-class write: applying an update reboots every
-node on the network, and its request/response shape has not
-been confirmed against a live network. Follow the
-read-compare-skip discipline: read `get_updates` first, and only
-issue this write when an update is actually pending. Never
-retry on failure.
+:::danger[Restarts the mesh]
+Every eero on the network restarts and connected clients disconnect. Make the write conditional on the current state and never retry it in a loop; see [Network settings](/guides/network-settings/).
 :::
 
 **Parameters**
 
-- `network_id`: A bare network ID, API-returned path, or absolute URL.
-- `parent`: The network's own cached envelope, if the caller has one; when supplied, its published `updates` link is used instead of the default template. Read only; never mutated.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `str` | Required | A bare network ID, API-returned path, or absolute URL. |
+| `parent` | `Optional[Mapping[str, Any]]` | `None` | The network's own cached envelope, if the caller has one; when supplied, its published `updates` link is used instead of the default template. Read only; never mutated. Keyword-only. |
 
-**Returns:** Raw API response: `{"meta": {...}, "data": {...}}`
+**Returns:** `Dict[str, Any]`: Raw API response: `{"meta": {...}, "data": {...}}`
 
 **Raises**
 
 - `EeroAuthenticationException`: If not authenticated
 - `EeroAPIException`: If the API returns an error
 
-**Client wrapper:** [`EeroClient.apply_update`](/reference/client/updates/#apply_update)
+Issues a POST with the two-character body `""` to the network's `updates` link.
+
+**Warning:** This is a reboot-class write: applying an update reboots every node on the network, and its request/response shape has not been confirmed against a live network. Follow the read-compare-skip discipline: read `get_updates` first, and only issue this write when an update is actually pending. Never retry on failure.
+
+Called by [`EeroClient.apply_update`](/reference/client/updates/#apply_update).
 
 ### get_updates
+
+Get update information.
 
 ```python
 async def get_updates(
@@ -87,48 +68,45 @@ async def get_updates(
 ) -> Dict[str, Any]: ...
 ```
 
-Get update information - returns raw Eero API response.
-
-GETs the network's `updates` link.
-
 **Parameters**
 
-- `network_id`: A bare network ID, API-returned path, or absolute URL.
-- `parent`: The network's own cached envelope, if the caller has one; when supplied, its published `updates` link is used instead of the default template. Read only; never mutated.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `str` | Required | A bare network ID, API-returned path, or absolute URL. |
+| `parent` | `Optional[Mapping[str, Any]]` | `None` | The network's own cached envelope, if the caller has one; when supplied, its published `updates` link is used instead of the default template. Read only; never mutated. Keyword-only. |
 
-**Returns:** Raw API response: `{"meta": {...}, "data": {...}}`
+**Returns:** `Dict[str, Any]`: Raw API response: `{"meta": {...}, "data": {...}}`
 
 **Raises**
 
 - `EeroAuthenticationException`: If not authenticated
 - `EeroAPIException`: If the API returns an error
 
-**Client wrapper:** [`EeroClient.get_updates`](/reference/client/updates/#get_updates)
+GETs the network's `updates` link.
+
+Called by [`EeroClient.get_updates`](/reference/client/updates/#get_updates).
 
 ### set_preferred_update_hour
 
-```python
-async def set_preferred_update_hour(network_id: str, hour: int) -> Dict[str, Any]: ...
-```
-
-:::note[Logs a WARNING]
-Logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
 
 Set the hour of day the network applies firmware updates.
 
-POSTs JSON `{"preferred_update_hour": hour}` to
-`networks/{id}/updates/preferred_update_hour`. The network envelope
-publishes no link to this resource, so the path is built from the
-template. The current value is readable from the network envelope's
-`updates.preferred_update_hour`.
+```python
+async def set_preferred_update_hour(
+    network_id: str,
+    hour: int,
+) -> Dict[str, Any]: ...
+```
 
 **Parameters**
 
-- `network_id`: A bare network ID, API-returned path, or absolute URL.
-- `hour`: Hour of day in the network's timezone, `0` (midnight to 1am) through `23` (11pm to midnight).
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `str` | Required | A bare network ID, API-returned path, or absolute URL. |
+| `hour` | `int` | Required | Hour of day in the network's timezone, `0` (midnight to 1am) through `23` (11pm to midnight). |
 
-**Returns:** Raw API response: `{"meta": {...}, "data": {...}}`
+**Returns:** `Dict[str, Any]`: Raw API response: `{"meta": {...}, "data": {...}}`
 
 **Raises**
 
@@ -136,4 +114,6 @@ template. The current value is readable from the network envelope's
 - `EeroAuthenticationException`: If not authenticated
 - `EeroAPIException`: If the API returns an error
 
-**Client wrapper:** [`EeroClient.set_preferred_update_hour`](/reference/client/updates/#set_preferred_update_hour)
+POSTs JSON `{"preferred_update_hour": hour}` to `networks/{id}/updates/preferred_update_hour`. The network envelope publishes no link to this resource, so the path is built from the template. The current value is readable from the network envelope's `updates.preferred_update_hour`.
+
+Called by [`EeroClient.set_preferred_update_hour`](/reference/client/updates/#set_preferred_update_hour).

@@ -1,41 +1,48 @@
 ---
 title: "WAN"
-description: "EeroClient methods for WAN (api.wan): signatures, parameters, return values and side effects."
+description: "EeroClient methods that read and set multi-static-IP and secondary WAN configuration, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 36
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.wan`](/reference/domains/wan/).
+These are `EeroClient` methods that wrap [`api.wan`](/reference/domains/wan/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` |
-|---|---|---|
-| [`get_multistaticip`](#get_multistaticip) | Get the multi-static-IP configuration | explicit or preferred |
-| [`set_device_secondary_wan_access`](#set_device_secondary_wan_access) | Allow or deny a device's secondary WAN access (unverified write) | explicit or preferred |
-| [`set_multistaticip`](#set_multistaticip) | Set the multi-static-IP configuration (unverified; may reboot the mesh) | explicit or preferred |
-| [`set_secondary_wan_config`](#set_secondary_wan_config) | Set the secondary WAN configuration (unverified; may reboot the mesh) | explicit or preferred |
+| Method | Description |
+|---|---|
+| [`get_multistaticip`](#get_multistaticip) | Get the multi-static-IP configuration. |
+| [`set_device_secondary_wan_access`](#set_device_secondary_wan_access) | Allow or deny a device's secondary WAN access. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_multistaticip`](#set_multistaticip) | Set the multi-static-IP configuration. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_secondary_wan_config`](#set_secondary_wan_config) | Set the secondary WAN configuration. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### get_multistaticip
 
+Get the multi-static-IP configuration.
+
 ```python
 async def get_multistaticip(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get the multi-static-IP configuration - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-The API answers 404 with `error.network.multistaticip_not_found` on
-a network without the feature.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.wan.get_multistaticip`](/reference/domains/wan/#get_multistaticip)
+The API answers 404 with `error.network.multistaticip_not_found` on a network without the feature.
+
+Wraps [`api.wan.get_multistaticip`](/reference/domains/wan/#get_multistaticip).
 
 ### set_device_secondary_wan_access
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Allow or deny a device's secondary WAN access.
 
 ```python
 async def set_device_secondary_wan_access(
@@ -46,24 +53,23 @@ async def set_device_secondary_wan_access(
 ) -> Dict[str, Any]: ...
 ```
 
-:::caution[May reboot every eero]
-This is a settings-class write whose side effects have not been confirmed. A DNS write on the same `settings` endpoint is confirmed to reboot every eero, so treat this write as capable of the same: read first, skip the write when the value already matches, and never retry in a loop.
-:::
+**Parameters**
 
-:::note[Logs a WARNING]
-The wrapped `api.wan.set_device_secondary_wan_access` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `mac` | `str` | Required | The device's MAC address. |
+| `deny` | `bool` | Required | True to deny the device secondary-WAN access, False to allow it. Keyword-only. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. Keyword-only. |
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-Allow or deny a device's secondary WAN access - raw response (unverified write).
-
-**Wraps:** [`api.wan.set_device_secondary_wan_access`](/reference/domains/wan/#set_device_secondary_wan_access)
+Wraps [`api.wan.set_device_secondary_wan_access`](/reference/domains/wan/#set_device_secondary_wan_access).
 
 ### set_multistaticip
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set the multi-static-IP configuration.
 
 ```python
 async def set_multistaticip(
@@ -72,20 +78,22 @@ async def set_multistaticip(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.wan.set_multistaticip` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `config` | `Mapping[str, Any]` | Required | The multi-static-IP configuration, forwarded to the API unchanged. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Set the multi-static-IP configuration - raw response (unverified; may reboot the mesh).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.wan.set_multistaticip`](/reference/domains/wan/#set_multistaticip)
+Wraps [`api.wan.set_multistaticip`](/reference/domains/wan/#set_multistaticip).
 
 ### set_secondary_wan_config
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set the secondary WAN configuration.
 
 ```python
 async def set_secondary_wan_config(
@@ -94,19 +102,13 @@ async def set_secondary_wan_config(
 ) -> Dict[str, Any]: ...
 ```
 
-:::caution[May reboot every eero]
-This is a settings-class write whose side effects have not been confirmed. A DNS write on the same `settings` endpoint is confirmed to reboot every eero, so treat this write as capable of the same: read first, skip the write when the value already matches, and never retry in a loop.
-:::
+**Parameters**
 
-:::note[Logs a WARNING]
-The wrapped `api.wan.set_secondary_wan_config` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `config` | `Mapping[str, Any]` | Required | The secondary-WAN device configuration, forwarded to the API unchanged. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-Set the secondary WAN configuration - raw response (unverified; may reboot the mesh).
-
-**Wraps:** [`api.wan.set_secondary_wan_config`](/reference/domains/wan/#set_secondary_wan_config)
+Wraps [`api.wan.set_secondary_wan_config`](/reference/domains/wan/#set_secondary_wan_config).

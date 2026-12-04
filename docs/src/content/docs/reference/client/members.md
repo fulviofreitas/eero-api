@@ -1,48 +1,54 @@
 ---
 title: "Members and invites"
-description: "EeroClient methods for Members and invites (api.members): signatures, parameters, return values and side effects."
+description: "EeroClient methods that list members and invites, create and manage invites, and promote or remove admins, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 19
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.members`](/reference/domains/members/).
+These are `EeroClient` methods that wrap [`api.members`](/reference/domains/members/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` |
-|---|---|---|
-| [`cancel_pending_admin`](#cancel_pending_admin) | Cancel a pending admin invite (unverified write) | explicit or preferred |
-| [`create_invite`](#create_invite) | Create an invite (unverified write) | explicit or preferred |
-| [`delete_invite`](#delete_invite) | Delete an invite (unverified write) | explicit or preferred |
-| [`get_invites`](#get_invites) | Get pending invites (unverified: 403 on some accounts) | explicit or preferred |
-| [`get_members`](#get_members) | Get the network's members (verified read) | explicit or preferred |
-| [`promote_member`](#promote_member) | Promote a member to admin (unverified write) | explicit or preferred |
-| [`query_invite`](#query_invite) | Look up an invite by code (unverified) | — |
-| [`remove_admin`](#remove_admin) | Remove an admin (unverified write) | explicit or preferred |
-| [`respond_to_invite`](#respond_to_invite) | Respond to an invite (unverified write) | explicit or preferred |
-| [`update_invite`](#update_invite) | Update an invite's nickname (unverified write) | explicit or preferred |
+| Method | Description |
+|---|---|
+| [`cancel_pending_admin`](#cancel_pending_admin) | Cancel a pending admin invite. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`create_invite`](#create_invite) | Create an invite. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`delete_invite`](#delete_invite) | Delete an invite. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`get_invites`](#get_invites) | Get pending invites (unverified: 403 on some accounts). |
+| [`get_members`](#get_members) | Get the network's members (verified read). |
+| [`promote_member`](#promote_member) | Promote a member to admin. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`query_invite`](#query_invite) | Look up an invite by code. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`remove_admin`](#remove_admin) | Remove an admin. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`respond_to_invite`](#respond_to_invite) | Respond to an invite. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`update_invite`](#update_invite) | Update an invite's nickname. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### cancel_pending_admin
 
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Cancel a pending admin invite.
+
 ```python
 async def cancel_pending_admin(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.members.cancel_pending_admin` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Cancel a pending admin invite - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.members.cancel_pending_admin`](/reference/domains/members/#cancel_pending_admin)
+Wraps [`api.members.cancel_pending_admin`](/reference/domains/members/#cancel_pending_admin).
 
 ### create_invite
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Create an invite.
 
 ```python
 async def create_invite(
@@ -52,19 +58,22 @@ async def create_invite(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.members.create_invite` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `role` | `str` | Required | The invited role, `"owner"` or `"admin"` (case-insensitive). Keyword-only. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. Keyword-only. |
 
-Create an invite - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.members.create_invite`](/reference/domains/members/#create_invite)
+Wraps [`api.members.create_invite`](/reference/domains/members/#create_invite).
 
 ### delete_invite
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Delete an invite.
 
 ```python
 async def delete_invite(
@@ -73,47 +82,58 @@ async def delete_invite(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.members.delete_invite` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `invite_id` | `str` | Required | The invite's bare ID, path, or absolute URL. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Delete an invite - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.members.delete_invite`](/reference/domains/members/#delete_invite)
+Wraps [`api.members.delete_invite`](/reference/domains/members/#delete_invite).
 
 ### get_invites
+
+Get pending invites (unverified: 403 on some accounts).
 
 ```python
 async def get_invites(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get pending invites - returns raw Eero API response (unverified: 403 on some accounts).
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.members.get_invites`](/reference/domains/members/#get_invites)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.members.get_invites`](/reference/domains/members/#get_invites).
 
 ### get_members
+
+Get the network's members (verified read).
 
 ```python
 async def get_members(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get the network's members - returns raw Eero API response (verified read).
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.members.get_members`](/reference/domains/members/#get_members)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.members.get_members`](/reference/domains/members/#get_members).
 
 ### promote_member
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Promote a member to admin.
 
 ```python
 async def promote_member(
@@ -122,33 +142,42 @@ async def promote_member(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.members.promote_member` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `member_id` | `str` | Required | The member's ID. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Promote a member to admin - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.members.promote_member`](/reference/domains/members/#promote_member)
+Wraps [`api.members.promote_member`](/reference/domains/members/#promote_member).
 
 ### query_invite
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Look up an invite by code.
 
 ```python
 async def query_invite(invite_code: str) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.members.query_invite` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-Look up an invite by code - returns raw Eero API response (unverified).
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `invite_code` | `str` | Required | The invite code to look up. |
 
-**Wraps:** [`api.members.query_invite`](/reference/domains/members/#query_invite)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.members.query_invite`](/reference/domains/members/#query_invite).
 
 ### remove_admin
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Remove an admin.
 
 ```python
 async def remove_admin(
@@ -157,19 +186,22 @@ async def remove_admin(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.members.remove_admin` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `user_id` | `str` | Required | The admin user's ID. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Remove an admin - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.members.remove_admin`](/reference/domains/members/#remove_admin)
+Wraps [`api.members.remove_admin`](/reference/domains/members/#remove_admin).
 
 ### respond_to_invite
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Respond to an invite.
 
 ```python
 async def respond_to_invite(
@@ -181,19 +213,24 @@ async def respond_to_invite(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.members.respond_to_invite` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `accept` | `bool` | Required | `True` to accept the invite, `False` to decline it. Keyword-only. |
+| `invite_id` | `Optional[str]` | `None` | The promotion invite's ID. Mutually exclusive with `invite_code`. Keyword-only. |
+| `invite_code` | `Optional[str]` | `None` | The external invite's code. Mutually exclusive with `invite_id`. Keyword-only. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. Keyword-only. |
 
-Respond to an invite - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.members.respond_to_invite`](/reference/domains/members/#respond_to_invite)
+Wraps [`api.members.respond_to_invite`](/reference/domains/members/#respond_to_invite).
 
 ### update_invite
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Update an invite's nickname.
 
 ```python
 async def update_invite(
@@ -204,14 +241,14 @@ async def update_invite(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.members.update_invite` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `invite_id` | `str` | Required | The invite's bare ID, path, or absolute URL. |
+| `invite_nickname` | `str` | Required | The new nickname for the invite. Keyword-only. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. Keyword-only. |
 
-Update an invite's nickname - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.members.update_invite`](/reference/domains/members/#update_invite)
+Wraps [`api.members.update_invite`](/reference/domains/members/#update_invite).

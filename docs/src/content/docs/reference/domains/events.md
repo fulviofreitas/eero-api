@@ -1,37 +1,26 @@
 ---
 title: "events — EventsAPI"
-description: "Events API for Eero: the 3 public members of EventsAPI (api.events)."
+description: "EventsAPI (api.events) methods that read app events, channel utilization, and network scan results, with signatures, parameters, return values, and side effects."
 sidebar:
   label: "events"
   order: 16
 ---
 
-`EventsAPI` is reached as `api.events` on an [`EeroAPI`](/reference/eero-api/) instance. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Where a method takes `network_id` it is required: this layer has no preferred network and no auto-discovery (use [`EeroClient`](/reference/eero-client/) for that). The transport methods every domain class inherits (`get`, `post`, `put`, `delete`, `session`, `user_agent`, `close`) are documented once on [`EeroAPI`](/reference/eero-api/).
+Access `EventsAPI` as `api.events` on an [`EeroAPI`](/reference/eero-api/) instance; every network-scoped method requires the network ID. For network resolution and caching, use the [`EeroClient` methods](/reference/client/events/).
 
-| | |
+## Methods
+
+| Method | Description |
 |---|---|
-| Class | `EventsAPI` |
-| Module | `eero.api.events` |
-| Access | `api.events` |
-
-## Class docstring
-
-Events API for Eero.
-
-All methods return raw, unmodified JSON responses from the Eero Cloud
-API. Response format: {"meta": {...}, "data": {...}}
-
-## Members
-
-| Member | Kind | Summary |
-|---|---|---|
-| [`get_app_events`](#get_app_events) | async | Get the network's app events |
-| [`get_channel_utilization`](#get_channel_utilization) | async | Get channel utilization data |
-| [`get_network_scan`](#get_network_scan) | async | Get the network's channel/neighbour scan |
+| [`get_app_events`](#get_app_events) | Get the network's app events. |
+| [`get_channel_utilization`](#get_channel_utilization) | Get channel utilization data. |
+| [`get_network_scan`](#get_network_scan) | Get the network's channel/neighbor scan. |
 
 ## Reference
 
 ### get_app_events
+
+Get the network's app events.
 
 ```python
 async def get_app_events(
@@ -43,28 +32,29 @@ async def get_app_events(
 ) -> Dict[str, Any]: ...
 ```
 
-Get the network's app events -- returns raw Eero API response.
-
-Operation: GET `networks/{id}/app_events` with the optional query
-parameters `page_size` and `timestamp`.
-
 **Parameters**
 
-- `network_id`: A bare network ID, API-returned path, or absolute URL.
-- `page_size`: Optional page size, sent as the `page_size` query parameter. Omitted from the request when `None`.
-- `timestamp`: Optional pagination cursor, sent as the `timestamp` query parameter. Omitted from the request when `None`.
-- `parent`: The network's own cached envelope, if the caller has one. Preferred over `network_id` to resolve the base URL when supplied. Never mutated.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `str` | Required | A bare network ID, API-returned path, or absolute URL. |
+| `page_size` | `Optional[int]` | `None` | Optional page size, sent as the `page_size` query parameter. Omitted from the request when `None`. Keyword-only. |
+| `timestamp` | `Optional[str]` | `None` | Optional pagination cursor, sent as the `timestamp` query parameter. Omitted from the request when `None`. Keyword-only. |
+| `parent` | `Optional[Mapping[str, Any]]` | `None` | The network's own cached envelope, if the caller has one. Preferred over `network_id` to resolve the base URL when supplied. Never mutated. Keyword-only. |
 
-**Returns:** Raw API response: `{"meta": {...}, "data": {...}}`
+**Returns:** `Dict[str, Any]`: Raw API response: `{"meta": {...}, "data": {...}}`
 
 **Raises**
 
 - `EeroAuthenticationException`: If not authenticated.
 - `EeroAPIException`: If the API returns an error.
 
-**Client wrapper:** [`EeroClient.get_app_events`](/reference/client/events/#get_app_events)
+Operation: GET `networks/{id}/app_events` with the optional query parameters `page_size` and `timestamp`.
+
+Called by [`EeroClient.get_app_events`](/reference/client/events/#get_app_events).
 
 ### get_channel_utilization
+
+Get channel utilization data.
 
 ```python
 async def get_channel_utilization(
@@ -81,26 +71,21 @@ async def get_channel_utilization(
 ) -> Dict[str, Any]: ...
 ```
 
-Get channel utilization data -- returns raw Eero API response.
-
-Operation: GET `networks/{id}/channel_utilization`. `start` and
-`end` are required; the remaining parameters follow the API's
-declared shape and were live-verified with only `start`/`end`
-supplied.
-
 **Parameters**
 
-- `network_id`: A bare network ID, API-returned path, or absolute URL.
-- `start`: Window start, sent as the `start` query parameter.
-- `end`: Window end, sent as the `end` query parameter.
-- `busy_threshold`: Optional integer threshold, sent as the `busy_threshold` query parameter. Omitted when `None`.
-- `eero_id`: Optional integer eero node ID, sent as the `eero_id` query parameter. Omitted when `None`.
-- `band`: Optional band, one of `CHANNEL_UTILIZATION_BANDS`, sent as the `band` query parameter. Omitted when `None`.
-- `granularity`: Optional integer minutes-per-sample, sent as the `granularity` query parameter. Must be a positive integer -- the API rejects strings. Omitted when `None`.
-- `gap_data_placeholder`: Optional integer, sent as the `gap_data_placeholder` query parameter. The reference client always sends `-1`. Omitted when `None`.
-- `parent`: The network's own cached envelope, if the caller has one. Preferred over `network_id` to resolve the base URL when supplied. Never mutated.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `str` | Required | A bare network ID, API-returned path, or absolute URL. |
+| `start` | `str` | Required | Window start, sent as the `start` query parameter. Keyword-only. |
+| `end` | `str` | Required | Window end, sent as the `end` query parameter. Keyword-only. |
+| `busy_threshold` | `Optional[int]` | `None` | Optional integer threshold, sent as the `busy_threshold` query parameter. Omitted when `None`. Keyword-only. |
+| `eero_id` | `Optional[int]` | `None` | Optional integer eero node ID, sent as the `eero_id` query parameter. Omitted when `None`. Keyword-only. |
+| `band` | `Optional[str]` | `None` | Optional band, one of `CHANNEL_UTILIZATION_BANDS`, sent as the `band` query parameter. Omitted when `None`. Keyword-only. |
+| `granularity` | `Optional[int]` | `None` | Optional integer minutes-per-sample, sent as the `granularity` query parameter. Must be a positive integer — the API rejects strings. Omitted when `None`. Keyword-only. |
+| `gap_data_placeholder` | `Optional[int]` | `None` | Optional integer, sent as the `gap_data_placeholder` query parameter. The reference client always sends `-1`. Omitted when `None`. Keyword-only. |
+| `parent` | `Optional[Mapping[str, Any]]` | `None` | The network's own cached envelope, if the caller has one. Preferred over `network_id` to resolve the base URL when supplied. Never mutated. Keyword-only. |
 
-**Returns:** Raw API response: `{"meta": {...}, "data": {...}}`
+**Returns:** `Dict[str, Any]`: Raw API response: `{"meta": {...}, "data": {...}}`
 
 **Raises**
 
@@ -108,9 +93,13 @@ supplied.
 - `EeroValidationException`: If `band` is not a valid value, or `granularity`/`busy_threshold` is not a positive integer.
 - `EeroAPIException`: If the API returns an error.
 
-**Client wrapper:** [`EeroClient.get_channel_utilization`](/reference/client/events/#get_channel_utilization)
+Operation: GET `networks/{id}/channel_utilization`. `start` and `end` are required; the remaining parameters follow the API's declared shape and were live-verified with only `start`/`end` supplied.
+
+Called by [`EeroClient.get_channel_utilization`](/reference/client/events/#get_channel_utilization).
 
 ### get_network_scan
+
+Get the network's channel/neighbor scan.
 
 ```python
 async def get_network_scan(
@@ -120,20 +109,20 @@ async def get_network_scan(
 ) -> Dict[str, Any]: ...
 ```
 
-Get the network's channel/neighbour scan -- returns raw Eero API response.
-
-Operation: GET `networks/{id}/network_scan`.
-
 **Parameters**
 
-- `network_id`: A bare network ID, API-returned path, or absolute URL.
-- `parent`: The network's own cached envelope, if the caller has one. Preferred over `network_id` to resolve the base URL when supplied. Never mutated.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `str` | Required | A bare network ID, API-returned path, or absolute URL. |
+| `parent` | `Optional[Mapping[str, Any]]` | `None` | The network's own cached envelope, if the caller has one. Preferred over `network_id` to resolve the base URL when supplied. Never mutated. Keyword-only. |
 
-**Returns:** Raw API response: `{"meta": {...}, "data": {...}}`
+**Returns:** `Dict[str, Any]`: Raw API response: `{"meta": {...}, "data": {...}}`
 
 **Raises**
 
 - `EeroAuthenticationException`: If not authenticated.
 - `EeroAPIException`: If the API returns an error.
 
-**Client wrapper:** [`EeroClient.get_network_scan`](/reference/client/events/#get_network_scan)
+Operation: GET `networks/{id}/network_scan`.
+
+Called by [`EeroClient.get_network_scan`](/reference/client/events/#get_network_scan).

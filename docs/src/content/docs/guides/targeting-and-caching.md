@@ -1,49 +1,54 @@
 ---
 title: Network targeting and caching
-description: How EeroClient decides which network a call acts on, when it auto-discovers one, how to pin a preferred network on multi-network accounts, and how its 60-second read cache works.
+description: Control which network each EeroClient call acts on (explicit network_id, preferred network, or automatic discovery by 24 methods), pin a preferred network on multi-network accounts, and use the 60-second read cache and its refresh_cache argument.
 ---
 
-This page explains two behaviours of `EeroClient` that are easy to miss: how a call picks its network when you do not pass `network_id`, and which reads are served from memory. Neither applies to the low-level `EeroAPI`, where every domain call takes `network_id` explicitly and nothing is cached. See [Low-level API](/guides/low-level-api/).
+Control which network each `EeroClient` call acts on, and decide when a read comes from the client's memory cache instead of the API.
+
+Neither behavior applies to the low-level `EeroAPI`: its domain calls always take `network_id` explicitly, and it caches nothing. For details, see [Low-level API](/guides/low-level-api/).
 
 ## How a network is chosen
 
-Every network-scoped `EeroClient` method takes an optional `network_id`. The client resolves it in this order:
+Every network-scoped `EeroClient` method takes an optional `network_id`. The client resolves the network in this order:
 
-1. The `network_id` you pass.
-2. The **preferred network**, if one is set.
-3. **Auto-discovery**: the first network returned by `get_networks()`. Only some methods do this.
+1. The `network_id` that you pass.
+2. The _preferred network_, if one is set.
+3. Automatic discovery: the first network that `get_networks()` returns. Only 24 methods do this.
 
-If none of these produces a network, the call raises `EeroException` with the message `"No network ID provided and no preferred network set"`. The call's own request is never sent.
+If none of these steps produces a network, the call raises `EeroException` with the message `"No network ID provided and no preferred network set"`, and the SDK doesn't send the call's request.
 
-### Only some methods auto-discover
+### Methods that discover a network automatically
 
-Most methods skip step 3. Only 24 of the 184 network-scoped methods auto-discover a network, among them:
+Only 24 of the 186 network-scoped methods discover a network automatically:
 
-- `get_network()`, `get_eeros()`, `get_eero()`, `get_devices()`, `get_device()`
-- the profile read and management methods, such as `get_profiles()`, `create_profile()` and `pause_profile()`
-- the device writes, such as `pause_device()`, `block_device()` and `set_device_nickname()`
-- `reboot_eero()`, `run_speed_test()` and `set_guest_network()`.
+- **Networks:** `get_network()`, `run_speed_test()`, and `set_guest_network()`.
+- **Eeros:** `get_eeros()`, `get_eero()`, and `reboot_eero()`.
+- **Devices:** `get_devices()`, `get_device()`, `get_device_labels()`, `set_device_labels()`, `pause_device()`, `set_device_nickname()`, `set_device_type()`, `block_device()`, `unblock_device()`, and `update_device_via_link()`.
+- **Profiles:** `get_profiles()`, `get_profile()`, `get_profile_devices()`, `create_profile()`, `delete_profile()`, `pause_profile()`, `rename_profile()`, and `set_profile_devices()`.
 
-Every other method that takes a `network_id`, including the DNS, SQM, security, schedule and LED methods, needs an explicit `network_id` or a preferred network. Each method's reference entry states which rule applies, for example [`get_dns_settings`](/reference/client/dns/#get_dns_settings).
+The other 162 methods, including the DNS, SQM, security, schedule, and LED methods, need an explicit `network_id` or a preferred network. Each method's reference entry states which rule applies; for an example, see [`get_dns_settings`](/reference/client/dns/#get_dns_settings). For the canonical list, see [Network-id resolution](/reference/eero-client/#network-id-resolution).
 
-The simplest way to make every method work without `network_id` is to call `get_networks()` once at the start, as most examples in these guides do.
+To make every method work without `network_id`, call `get_networks()` once at the start of your program, as most examples in these guides do.
 
 ### The preferred network
 
 The preferred network is set in two ways:
 
-- **Automatically.** When `get_networks()` returns at least one network and no preferred network is set, the first network becomes the preferred network. Auto-discovery calls `get_networks()`, so it has the same effect.
-- **Explicitly.** [`set_preferred_network(network_id)`](/reference/eero-client/#set_preferred_network) sets it. This method is synchronous; do not `await` it. It accepts a `str` or an `int`, and stores a `str`.
+- **Automatically.** When `get_networks()` returns at least one network and no preferred network is set, the first network becomes the preferred network. Automatic discovery calls `get_networks()`, so it has the same effect.
+- **Explicitly.** [`set_preferred_network(network_id)`](/reference/eero-client/#set_preferred_network) sets it. This method is synchronous, so don't `await` it. It accepts a `str` or an `int` and stores a `str`.
 
-Read the current value from the `preferred_network_id` property.
+To read the current value, use the `preferred_network_id` property.
 
-The two differ on session changes. A network chosen with `set_preferred_network()` is kept. A network picked automatically is forgotten on `login()`, `verify()`, `logout()`, `set_session_token()` and `clear_session_token()`, so the next call discovers the network of the new account.
+The two ways differ when the session changes:
 
-The preferred network lives in memory only. A new `EeroClient` starts without one. If your application needs to remember a choice, store the ID yourself and call `set_preferred_network()` after entering the client.
+- A network that you set with `set_preferred_network()` is kept. Only `clear_auth_data()` resets it.
+- A network that the client chose automatically is forgotten on `login()`, `verify()`, `logout()`, `set_session_token()`, and `clear_session_token()`, so the next call discovers the network of the new account.
+
+The preferred network exists in memory only, and a new `EeroClient` starts without one. To remember a choice across runs, store the ID yourself and call `set_preferred_network()` after you enter the client.
 
 ### Accounts with several networks
 
-"The first network" is whatever the API lists first. On an account with more than one network, relying on it is fragile: pick the network yourself, by name or by ID.
+"The first network" is whichever network the API lists first. On an account with more than one network, don't rely on it. Choose the network yourself, by name or by ID:
 
 ```python title="pick_network.py"
 import asyncio
@@ -72,7 +77,7 @@ async def main() -> None:
             print(f"No network named {NETWORK_NAME!r}")
             return
 
-        client.set_preferred_network(id_from_url(match["url"]))   # sync: no await
+        client.set_preferred_network(id_from_url(match["url"]))  # synchronous: no await
 
         eeros = (await client.get_eeros()).get("data") or []
         print(f"{NETWORK_NAME}: {len(eeros)} eeros")
@@ -83,51 +88,88 @@ asyncio.run(main())
 
 To act on several networks in one run, pass `network_id=` on each call instead of switching the preferred network back and forth.
 
-:::note
-Releases before 5.0.0 also had `set_preferred_network()` and `preferred_network_id` on `EeroAPI`. They were deprecated in 4.7.0 and removed in 5.0.0. The preferred network now exists only on `EeroClient`; with `EeroAPI`, pass `network_id` to each domain call.
-:::
+Releases before 5.0.0 also had `set_preferred_network()` and `preferred_network_id` on `EeroAPI`. They were deprecated in 4.7.0 and removed in 5.0.0. The preferred network now exists only on `EeroClient`. With `EeroAPI`, pass `network_id` to each domain call. For upgrade details, see the [Migration guide](/project/migration/).
 
 ## The read cache
 
-`EeroClient` keeps an in-memory cache of a few frequently read resources, so repeated reads within a short window cost no requests. The cache belongs to one client instance and disappears with it.
+`EeroClient` keeps an in-memory cache of a few frequently read resources, so repeated reads within a short time don't send requests. The cache belongs to one client instance and disappears with it.
 
 ### What is cached
 
-Exactly these nine methods read through the cache, and each accepts `refresh_cache=True` to skip it:
+Exactly nine methods accept `refresh_cache=True`. Eight of them read through the cache:
 
-| Method | Cached |
-|---|---|
-| `get_account()` | Yes |
-| `get_networks()` | Yes |
-| `get_network()` | Yes |
-| `get_eeros()` | Yes |
-| `get_devices()` | Yes, except calls with the `thread=` or `proxied_node=` filters |
-| `get_device()` | Yes |
-| `get_profiles()` | Yes |
-| `get_profile()` | Yes |
-| `get_eero()` | No. It accepts `refresh_cache` but always calls the API |
+- `get_account()`
+- `get_networks()`
+- `get_network()`
+- `get_eeros()`
+- `get_devices()`, except calls that use the `thread=` or `proxied_node=` filter
+- `get_device()`
+- `get_profiles()`
+- `get_profile()`
 
-Every other method always calls the API. That includes `get_dns_settings()` and `get_sqm_settings()`, even though they return the same network resource as `get_network()`.
+The ninth, `get_eero()`, accepts `refresh_cache` but always calls the API.
+
+Every other method always calls the API. This includes `get_dns_settings()` and `get_sqm_settings()`, even though they return the same network resource as `get_network()`.
 
 ### How long entries live
 
-Entries expire after `cache_timeout` seconds, set on the constructor. The default is 60. See [Client options](/configuration/client-options/#cache-lifetime).
-
-```python
-from eero import EeroClient
-
-client = EeroClient(cache_timeout=300)   # five minutes
-```
+Entries expire after `cache_timeout` seconds, which you set on the constructor. The default is 60. For details, see [Cache lifetime](/configuration/client-options/#cache-lifetime).
 
 ### Fresh reads and invalidation
 
-- `refresh_cache=True` fetches from the API and stores the new response.
-- Writes made through the same client drop the cache entries they affect. For example, `pause_device()` drops that device's entry and the device list. Your next read after a write is therefore fresh.
-- Changes made elsewhere, in the Eero app or by another process, are not seen until the entry expires. Pass `refresh_cache=True` when you need the current state, such as just before a read-compare-write.
+- `refresh_cache=True` fetches from the API and stores the new response in the cache.
+- A write made through the same client drops the cache entries that it affects. For example, `pause_device()` drops that device's entry and the device list, so your next read after a write is fresh.
+- The client doesn't see changes made elsewhere, such as in the Eero app or by another process, until the entry expires. To get the current state, such as right before a read-compare-write, pass `refresh_cache=True`.
 - [`clear_cache()`](/reference/eero-client/#clear_cache) empties the whole cache. It is synchronous.
-- `verify()`, `logout()`, `set_session_token()` and `clear_session_token()` clear the cache, so data from one session is never served to another.
+- `verify()`, `logout()`, `set_session_token()`, `clear_session_token()`, and `clear_auth_data()` clear the cache, so the client never serves data from one session to another.
 
-The client stores and returns deep copies. Changing a dictionary you got back cannot affect what later calls return.
+The client stores and returns deep copies. If you change a dictionary that the client returned, later calls aren't affected.
+
+### Which writes drop which entries
+
+Each `EeroClient` write drops only the entries that it's known to affect:
+
+| Writes | Entries dropped |
+|---|---|
+| Device writes: `set_device_nickname()`, `block_device()`, `unblock_device()`, `pause_device()`, `set_device_type()`, `set_device_labels()`, `add_to_blacklist()`, `remove_from_blacklist()`, and `set_device_secondary_wan_access()` | That device and the network's device list |
+| `update_device_via_link()` | That device and the device list. With `profile=`, also every cached profile of the network and the profile list |
+| `create_burst_reporter()` | The device list |
+| `reboot_network()` | The network, its eero list, and its device list |
+| Eero writes: `reboot_eero()`, `set_location()`, `set_led()`, `set_led_brightness()`, the nightlight writes, `node_action()`, `port_action()`, and `nightlight_override()` | The network's eero list |
+| Profile writes: `pause_profile()`, `rename_profile()`, `delete_profile()`, `set_profile_blocked_applications()`, and the schedule and bedtime writes | That profile and the profile list |
+| `set_profile_devices()` | That profile, the profile list, each device named in `device_urls`, and the device list |
+| `set_profile_content_filters()` | That profile, the profile list, and the network |
+| `create_profile()`, `allow_domain_for_profiles()`, `allow_cnames_for_profiles()`, and `block_domain_for_profiles()` | The profile list |
+| Network settings writes, such as the network name and password, guest network, DNS, SQM, security, Thread, updates, DHCP, WPA3, power saving, dynamic DNS, subnet, WAN, and network-wide domain-filter writes, plus `run_speed_test()` | The network. `set_network_ad_block()` with `profiles=` also drops every cached profile of the network |
+| `set_account_name()`, `verify_account_email()`, `verify_account_phone()`, and `set_account_consents()` | The account |
+
+The schedule and bedtime writes and `set_profile_content_filters()` drop their entries even when the call raises, because a timeout can follow a write that the server applied.
+
+Some writes drop nothing:
+
+- `set_account_email()` and `set_account_phone()` only start a change, and `set_push_settings()` doesn't touch the cache, so a cached `get_account()` result can be up to `cache_timeout` seconds old after these calls. The matching `verify_account_email()` or `verify_account_phone()` call drops the account entry.
+- `set_profile_devices()` doesn't know which devices it removed from the profile, so the cached entries of those devices stay until they expire.
+- Writes to resources that the client never caches, such as reservations, forwards, invites, power-saving schedules, and backup access points, drop nothing.
+
+After a write whose effect you need to see right away, read with `refresh_cache=True` instead of relying on invalidation:
+
+```python title="read_after_write.py"
+import asyncio
+
+from eero import EeroClient
+
+
+async def main() -> None:
+    async with EeroClient() as client:
+        await client.set_push_settings({"networkOffline": True})
+        account = await client.get_account(refresh_cache=True)
+        print(account["meta"])
+
+
+asyncio.run(main())
+```
+
+The following polling loop sends at most one device-list request every 120 seconds:
 
 ```python title="poll_devices.py"
 import asyncio
@@ -138,7 +180,7 @@ from eero import EeroClient
 async def main() -> None:
     async with EeroClient(cache_timeout=120) as client:
         for _ in range(3):
-            devices = (await client.get_devices()).get("data") or []   # at most one request per 120 s
+            devices = (await client.get_devices()).get("data") or []  # at most one request per 120 s
             online = sum(1 for d in devices if d.get("connected"))
             print(f"{online} devices online")
             await asyncio.sleep(60)
@@ -149,11 +191,17 @@ asyncio.run(main())
 
 ## Rate limits
 
-The Eero cloud does not publish its rate limits. Plan for roughly 100 requests a minute per account, and spread polling out. When the limit is hit the SDK raises `EeroRateLimitException`; it never waits and retries by itself. See [Error handling](/guides/error-handling/#rate-limits).
+The Eero cloud doesn't publish its rate limits. Plan for about 100 requests a minute per account, and spread polling out. When you exceed the limit, the SDK raises `EeroRateLimitException`; it never waits and retries by itself. For handling, see [Rate limits in Error handling](/guides/error-handling/#rate-limits).
 
-Ways to stay under the limit:
+To stay under the limit, follow these practices:
 
-- Keep one long-lived `EeroClient` instead of creating one per request, so the cache is shared.
-- Fetch lists once and search them in memory, instead of reading items one by one.
+- Keep one long-lived `EeroClient` instead of creating one for each request, so that calls share the cache.
+- Fetch lists once and search them in memory, instead of reading items one at a time.
 - Raise `cache_timeout` for monitoring loops.
-- Run independent reads concurrently only in small numbers.
+- Run only a small number of independent reads concurrently.
+
+## Related
+
+- [Networks](/guides/networks/): list networks and get network IDs.
+- [Client options](/configuration/client-options/): set `cache_timeout` and other constructor options.
+- [`EeroClient` reference](/reference/eero-client/#cache): exact cache semantics.

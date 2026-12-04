@@ -69,7 +69,7 @@ dev = [
 
 [project.urls]
 Homepage = "https://github.com/fulviofreitas/eero-api"
-Documentation = "https://github.com/fulviofreitas/eero-api/wiki"
+Documentation = "https://eero-api-docs.pages.dev/"
 Repository = "https://github.com/fulviofreitas/eero-api"
 Changelog = "https://github.com/fulviofreitas/eero-api/blob/master/CHANGELOG.md"
 Issues = "https://github.com/fulviofreitas/eero-api/issues"

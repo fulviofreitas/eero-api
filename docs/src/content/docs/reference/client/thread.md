@@ -1,65 +1,68 @@
 ---
 title: "Thread"
-description: "EeroClient methods for Thread (api.thread): signatures, parameters, return values and side effects."
+description: "EeroClient methods that read Thread network settings, enable Thread, update it, and regenerate credentials, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 33
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.thread`](/reference/domains/thread/).
+These are `EeroClient` methods that wrap [`api.thread`](/reference/domains/thread/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` |
-|---|---|---|
-| [`get_thread`](#get_thread) | Get Thread status | explicit or preferred |
-| [`regenerate_thread_credentials`](#regenerate_thread_credentials) | Regenerate Thread network credentials | explicit or preferred |
-| [`set_thread_enabled`](#set_thread_enabled) | Enable or disable Thread | explicit or preferred |
-| [`update_thread`](#update_thread) | Update Thread configuration | explicit or preferred |
+| Method | Description |
+|---|---|
+| [`get_thread`](#get_thread) | Get Thread status. |
+| [`regenerate_thread_credentials`](#regenerate_thread_credentials) | Regenerate Thread network credentials. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_thread_enabled`](#set_thread_enabled) | Enable or disable Thread. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`update_thread`](#update_thread) | Update Thread configuration. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### get_thread
 
+Get Thread status.
+
 ```python
 async def get_thread(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get Thread status - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.thread.get_thread`](/reference/domains/thread/#get_thread)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.thread.get_thread`](/reference/domains/thread/#get_thread).
 
 ### regenerate_thread_credentials
 
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Regenerate Thread network credentials.
+
 ```python
-async def regenerate_thread_credentials(
-    network_id: Optional[str] = None,
-) -> Dict[str, Any]: ...
+async def regenerate_thread_credentials(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.thread.regenerate_thread_credentials` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Regenerate Thread network credentials - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-:::caution
-This write has not been confirmed against a live network. The
-response is documented to carry a `network` key of unknown
-shape -- this method returns it unmodified.
-:::
+**Warning:** This write has not been confirmed against a live network. The response is documented to carry a `network` key of unknown shape — this method returns it unmodified.
 
-**Wraps:** [`api.thread.regenerate_thread_credentials`](/reference/domains/thread/#regenerate_thread_credentials)
+Wraps [`api.thread.regenerate_thread_credentials`](/reference/domains/thread/#regenerate_thread_credentials).
 
 ### set_thread_enabled
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Enable or disable Thread.
 
 ```python
 async def set_thread_enabled(
@@ -68,23 +71,24 @@ async def set_thread_enabled(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+**Parameters**
 
-Enable or disable Thread - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | `bool` | Required | True to enable Thread, False to disable. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-:::caution
-This write has not been confirmed against a live network. Follow
-the read-compare-skip discipline: read `get_thread` first, and
-only issue this write when the stored value differs from the
-desired one.
-:::
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.thread.set_thread_enabled`](/reference/domains/thread/#set_thread_enabled)
+**Warning:** This write has not been confirmed against a live network. Follow the read-compare-skip discipline: read `get_thread` first, and only issue this write when the stored value differs from the desired one.
+
+Wraps [`api.thread.set_thread_enabled`](/reference/domains/thread/#set_thread_enabled).
 
 ### update_thread
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Update Thread configuration.
 
 ```python
 async def update_thread(
@@ -95,22 +99,16 @@ async def update_thread(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.thread.update_thread` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `thread_enable` | `Optional[bool]` | `None` | Optional Thread enable/disable flag. Omitted from the request body when `None`. Keyword-only. |
+| `enable_credential_syncing` | `Optional[bool]` | `None` | Optional Thread credential-syncing flag. Omitted from the request body when `None`. Keyword-only. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. Keyword-only. |
 
-Update Thread configuration - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-:::caution
-This write has not been confirmed against a live network. Follow
-the read-compare-skip discipline: read `get_thread` first, and
-only issue this write when the stored configuration differs from
-the desired one.
-:::
+**Warning:** This write has not been confirmed against a live network. Follow the read-compare-skip discipline: read `get_thread` first, and only issue this write when the stored configuration differs from the desired one.
 
-**Wraps:** [`api.thread.update_thread`](/reference/domains/thread/#update_thread)
+Wraps [`api.thread.update_thread`](/reference/domains/thread/#update_thread).

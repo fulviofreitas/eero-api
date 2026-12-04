@@ -78,10 +78,11 @@ All API methods return the exact JSON from Eero's API:
 
 | Guide | What's inside |
 |-------|---------------|
-| **[📖 Python API](../../wiki/Python-API)** | Full API reference |
-| **[⚙️ Configuration](../../wiki/Configuration)** | Auth & settings |
-| **[🔧 Troubleshooting](../../wiki/Troubleshooting)** | Common fixes |
-| **[🏠 Wiki Home](../../wiki)** | All documentation |
+| **[🚀 Quick start](https://eero-api-docs.pages.dev/getting-started/quick-start/)** | Sign in and list your networks |
+| **[⚙️ Configuration](https://eero-api-docs.pages.dev/configuration/authentication/)** | Auth, sessions & client options |
+| **[📖 API reference](https://eero-api-docs.pages.dev/reference/overview/)** | Every public class and method |
+| **[🔧 Troubleshooting](https://eero-api-docs.pages.dev/troubleshooting/)** | Common errors and fixes |
+| **[🤖 For AI agents](https://eero-api-docs.pages.dev/llms.txt)** | `llms.txt` index of the docs |
 
 ## 🔗 Ecosystem
 

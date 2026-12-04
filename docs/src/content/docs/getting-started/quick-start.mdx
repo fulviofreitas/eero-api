@@ -1,31 +1,37 @@
 ---
 title: Quick start
-description: Install eero-api, log in with a one-time code, list your networks and connected devices, and reuse the saved session on the next run. Includes notes for notebooks and synchronous code.
+description: Install eero-api, log in with a verification code, list your Eero networks and connected devices, and reuse the saved session token on later runs.
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 
-This page takes you from an empty environment to a script that lists the devices on your Eero network. You need Python 3.12 or later and the email address or phone number of an Eero account that administers the network.
+Write a Python script that lists the devices on your Eero network, and log in once so that later runs reuse the saved session.
+
+## Before you begin
+
+- Install Python 3.12 or later.
+- Have the email address or phone number of an Eero account that owns or administers the network. Eero sends a _verification code_, a one-time password (OTP), to that address or number.
+- Use a machine with a working OS keyring, such as a desktop or laptop. On a server, container, or CI runner, follow [Credential storage on headless machines](/installation/#credential-storage-on-headless-machines) first.
+
+## List your devices
 
 <Steps>
 
-1. **Install the package**
+1. Install the package:
 
    ```bash
    pip install eero-api
    ```
 
-   Check that it imports:
+   To check the installation, print the version:
 
    ```bash
    python -c "import eero; print(eero.__version__)"
    ```
 
-   For `uv`, source installs and headless machines, see [Installation](/installation/).
+   For uv, source installs, and headless machines, see [Installation](/installation/).
 
-2. **Log in once**
-
-   Eero does not use passwords here. `login()` asks Eero to send a one-time code to your email address or phone, and `verify()` exchanges that code for a session. The session token is then saved to your OS keyring.
+2. Save the following script as `login.py`. It asks Eero to send a verification code, then exchanges the code for a _session token_ that the SDK saves in your OS keyring.
 
    ```python title="login.py"
    import asyncio
@@ -39,7 +45,7 @@ This page takes you from an empty environment to a script that lists the devices
                print("Already logged in.")
                return
 
-           await client.login("you@example.com")  # or a phone number, e.g. "+15555550100"
+           await client.login("you@example.com")  # or a phone number, such as "+15555550100"
            code = input("Verification code: ").strip()
            try:
                await client.verify(code)
@@ -48,25 +54,25 @@ This page takes you from an empty environment to a script that lists the devices
                return
 
            if client.credentials_persisted:
-               print("Logged in. The session is saved for next time.")
+               print("Logged in. The session token is saved for later runs.")
            else:
-               print("Logged in, but no storage backend kept the session.")
+               print("Logged in, but no storage backend kept the session token.")
 
 
    asyncio.run(main())
    ```
 
-   Run it and type the code you receive:
+   `is_authenticated` and `credentials_persisted` are properties. Don't `await` them.
+
+3. Run the script, and enter the verification code when it arrives:
 
    ```bash
    python login.py
    ```
 
-   `is_authenticated` and `credentials_persisted` are properties. Do not `await` them. If `credentials_persisted` is `False`, your machine has no working keyring. [Session persistence](/configuration/session-persistence/) shows how to use a file instead.
+   If the script prints that no storage backend kept the session token, your machine has no working keyring. To store the token in a file instead, see [Session persistence](/configuration/session-persistence/).
 
-3. **List your networks**
-
-   Every method returns the API's raw JSON envelope. The list of networks is inside `data`, and its exact shape varies between accounts, so a small helper keeps the rest of the code simple.
+4. Save the following script as `networks.py`, and run it to list your networks:
 
    ```python title="networks.py"
    import asyncio
@@ -97,9 +103,9 @@ This page takes you from an empty environment to a script that lists the devices
    asyncio.run(main())
    ```
 
-   Each network carries its identity in a `url` field such as `/2.2/networks/...`. `id_from_url()` returns its last segment, the network ID.
+   Every method returns the API's raw JSON response. The networks are inside `data`, and the shape of `data` varies between accounts, so the `network_list()` helper handles each shape. Each network has a `url` field, such as `/2.2/networks/` followed by the ID. [`id_from_url()`](/reference/utilities/#id_from_url) returns the last segment of that URL, which is the network ID.
 
-4. **List connected devices**
+5. Save the following script as `devices.py`, and run it to list your devices:
 
    ```python title="devices.py"
    import asyncio
@@ -121,25 +127,27 @@ This page takes you from an empty environment to a script that lists the devices
    asyncio.run(main())
    ```
 
-   You did not pass a network ID. `get_devices()` is one of the methods that, when no network is set, looks up your networks and uses the first one. Most other methods need a network ID or a preferred network. See [Network targeting and caching](/guides/targeting-and-caching/) before you work with more than one network.
+   The script passes no network ID. When no network is set, [`get_devices()`](/reference/client/devices/#get_devices) looks up your networks and uses the first one. Most other methods need a network ID or a _preferred network_. Before you work with more than one network, read [Network targeting and caching](/guides/targeting-and-caching/).
 
-5. **Run it again**
+6. Run `devices.py` again:
 
    ```bash
    python devices.py
    ```
 
-   No code is requested this time. On entering `async with`, the client loads the saved session from the keyring. The session stays valid until the server ends it. If a later call raises `EeroAuthenticationException`, the stored token is usually still there, so `login.py` would only report "Already logged in." Call `await client.clear_session_token()` first, then run `login.py` again.
+   The script doesn't ask for a verification code this time. When you enter `async with`, the client loads the saved session token from the keyring.
 
 </Steps>
 
-## Calling the SDK from notebooks and synchronous code
+## When the session ends
 
-### From a notebook
+The session token stays valid until the Eero server ends the session. After that, API calls raise `EeroAuthenticationException`. The stored token usually remains, so `login.py` only prints `Already logged in.` To log in again, call `await client.clear_session_token()` first, and then run `login.py`. For a complete example, see [Recover from an expired session](/configuration/authentication/#recover-from-an-expired-session).
 
-Jupyter and IPython run an event loop for you, so `asyncio.run()` fails there with "cannot be called from a running event loop". Use top-level `await` instead:
+## Call the SDK from a notebook
 
-```python
+Jupyter and IPython already run an event loop, so `asyncio.run()` fails there with the error `cannot be called from a running event loop`. Use top-level `await` in a notebook cell instead:
+
+```python title="Notebook cell"
 from eero import EeroClient
 
 async with EeroClient() as client:
@@ -148,9 +156,9 @@ async with EeroClient() as client:
 response["data"]
 ```
 
-### From synchronous code
+## Call the SDK from synchronous code
 
-Wrap the async work in a function and run it with `asyncio.run()`. Create the client inside that coroutine, so each run gets its own HTTP session.
+Wrap the async work in a coroutine and run it with `asyncio.run()`. Create the client inside that coroutine so that each run gets its own HTTP session.
 
 ```python title="sync_wrapper.py"
 import asyncio
@@ -174,11 +182,12 @@ if __name__ == "__main__":
 ```
 
 :::caution[Always enter the client]
-Stored credentials are loaded only when you enter `async with` (or call `__aenter__()` yourself). A client you construct but never enter reports `is_authenticated == False` even when a session is saved, and its API calls fail. If you cannot use `async with`, call `await client.__aenter__()` first and `await client.close()` when you are done.
+The client loads stored credentials only when you enter `async with`, or when you call `__aenter__()` yourself. A client that you construct but never enter reports `is_authenticated == False` even when a session token is saved, and its API calls fail. If you can't use `async with`, call `await client.__aenter__()` first and `await client.close()` when you finish. For an example, see [Lifecycle without async with](/configuration/client-options/#lifecycle-without-async-with).
 :::
 
 ## Next steps
 
-- [Authentication](/configuration/authentication/): codes, resending, logout and non-interactive tokens.
-- [Devices](/guides/devices/) and [Eero nodes](/guides/eeros/): reading and changing what is on your network.
-- [Error handling](/guides/error-handling/): which exceptions to expect and how to recover.
+- [Authentication](/configuration/authentication/): resend a verification code, log out, and seed a session token for CI.
+- [Devices](/guides/devices/) and [Eero nodes](/guides/eeros/): read and change what is on your network.
+- [Error handling](/guides/error-handling/): the exceptions to expect and how to recover from them.
+- [Recipes](/guides/recipes/): complete scripts for common automation tasks.

@@ -1,0 +1,72 @@
+---
+/* Two install commands side by side, each with Expressive Code's copy button. */
+import { Code } from '@astrojs/starlight/components';
+
+const commands = [
+	{ tool: 'pip', code: 'pip install eero-api' },
+	{ tool: 'uv', code: 'uv add eero-api' },
+];
+---
+
+<div class="ea-install not-content" role="group" aria-label="Install commands">
+	{commands.map(({ tool, code }) => (
+		<div class="ea-install__item">
+			<span class="ea-install__tool">{tool}</span>
+			<Code code={code} lang="sh" frame="code" />
+		</div>
+	))}
+</div>
+
+<style>
+	.ea-install {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+		gap: 0.75rem;
+		margin-block: 1rem 0.5rem;
+	}
+
+	.ea-install__item {
+		display: flex;
+		align-items: stretch;
+		min-width: 0;
+		border: 1px solid var(--ea-border-strong);
+		border-radius: 0.7rem;
+		background: var(--ea-surface-2);
+		overflow: hidden;
+	}
+
+	.ea-install__tool {
+		display: flex;
+		align-items: center;
+		padding-inline: 0.85rem;
+		border-inline-end: 1px solid var(--ea-border);
+		font-family: var(--__sl-font-mono);
+		font-size: 0.6875rem;
+		font-weight: 650;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--sl-color-gray-3);
+		background: var(--ea-surface);
+	}
+
+	.ea-install__item :global(.expressive-code) {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+	}
+
+	.ea-install__item :global(.expressive-code .frame) {
+		box-shadow: none;
+	}
+
+	.ea-install__item :global(.expressive-code pre) {
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+	}
+
+	/* Keep the copy button visible: there is nothing else in the box. */
+	.ea-install__item :global(.expressive-code .copy button) {
+		opacity: 0.75;
+	}
+</style>

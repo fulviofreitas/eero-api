@@ -1,36 +1,44 @@
 ---
 title: "Support"
-description: "EeroClient methods for Support (api.support): signatures, parameters, return values and side effects."
+description: "EeroClient methods that read support information and request support, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 32
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.support`](/reference/domains/support/).
+These are `EeroClient` methods that wrap [`api.support`](/reference/domains/support/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` |
-|---|---|---|
-| [`get_support`](#get_support) | Get support info | explicit or preferred |
-| [`request_support`](#request_support) | Request support for the network | explicit or preferred |
+| Method | Description |
+|---|---|
+| [`get_support`](#get_support) | Get support info. |
+| [`request_support`](#request_support) | Request support for the network. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### get_support
 
+Get support info.
+
 ```python
 async def get_support(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get support info - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.support.get_support`](/reference/domains/support/#get_support)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.support.get_support`](/reference/domains/support/#get_support).
 
 ### request_support
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Request support for the network.
 
 ```python
 async def request_support(
@@ -41,34 +49,22 @@ async def request_support(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.support.request_support` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
-
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
-
-Request support for the network - returns raw Eero API response.
-
-`request_data` is forwarded unchanged. Its fields are not documented
-by the observed spec, so the caller owns validation.
-
-:::caution
-This write has not been confirmed against a live network. Never
-retry it in a loop.
-:::
-
 **Parameters**
 
-- `request_data`: The support request body, sent as given.
-- `network_id`: ID of the network (uses preferred if None)
-- `parent`: The network's own envelope. When omitted, the cached network envelope is used if one is fresh. Read only.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `request_data` | `Dict[str, Any]` | Required | The support request body, sent as given. |
+| `network_id` | `Optional[str]` | `None` | ID of the network (uses preferred if None). |
+| `parent` | `Optional[Mapping[str, Any]]` | `None` | The network's own envelope. When omitted, the cached network envelope is used if one is fresh. Read only. Keyword-only. |
 
-**Returns:** Raw API response: `{"meta": {...}, "data": {...}}`
+**Returns:** `Dict[str, Any]`: Raw API response: `{"meta": {...}, "data": {...}}`
 
 **Raises**
 
 - `EeroException`: If no network ID is available
 
-**Wraps:** [`api.support.request_support`](/reference/domains/support/#request_support)
+`request_data` is forwarded unchanged. The SDK doesn't know which fields the API accepts, so you must validate them.
+
+**Warning:** This write has not been confirmed against a live network. Never retry it in a loop.
+
+Wraps [`api.support.request_support`](/reference/domains/support/#request_support).

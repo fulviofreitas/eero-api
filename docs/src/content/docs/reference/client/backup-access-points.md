@@ -1,28 +1,32 @@
 ---
 title: "Backup access points"
-description: "EeroClient methods for Backup access points (api.backup_access_points): signatures, parameters, return values and side effects."
+description: "EeroClient methods that list, add, update, reorder, and delete backup access points, and discover SSIDs, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 4
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.backup_access_points`](/reference/domains/backup-access-points/).
+These are `EeroClient` methods that wrap [`api.backup_access_points`](/reference/domains/backup-access-points/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` |
-|---|---|---|
-| [`add_backup_access_point`](#add_backup_access_point) | Add a backup access point (unverified write) | explicit or preferred |
-| [`backup_connectivity_check`](#backup_connectivity_check) | Run a backup connectivity check (unverified write) | explicit or preferred |
-| [`delete_backup_access_point`](#delete_backup_access_point) | Delete a backup access point (unverified write) | explicit or preferred |
-| [`discover_backup_ssids`](#discover_backup_ssids) | Get discovered backup SSIDs | explicit or preferred |
-| [`list_backup_access_points`](#list_backup_access_points) | List Wi-Fi backup access points (verified read) | explicit or preferred |
-| [`rearrange_backup_access_points`](#rearrange_backup_access_points) | Reorder backup access points (unverified write) | explicit or preferred |
-| [`start_backup_ssid_discovery`](#start_backup_ssid_discovery) | Start backup SSID discovery (unverified write) | explicit or preferred |
-| [`update_backup_access_point`](#update_backup_access_point) | Update a backup access point (unverified write) | explicit or preferred |
+| Method | Description |
+|---|---|
+| [`add_backup_access_point`](#add_backup_access_point) | Add a backup access point. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`backup_connectivity_check`](#backup_connectivity_check) | Run a backup connectivity check. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`delete_backup_access_point`](#delete_backup_access_point) | Delete a backup access point. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`discover_backup_ssids`](#discover_backup_ssids) | Get discovered backup SSIDs. |
+| [`list_backup_access_points`](#list_backup_access_points) | List Wi-Fi backup access points (verified read). |
+| [`rearrange_backup_access_points`](#rearrange_backup_access_points) | Reorder backup access points. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`start_backup_ssid_discovery`](#start_backup_ssid_discovery) | Start backup SSID discovery. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`update_backup_access_point`](#update_backup_access_point) | Update a backup access point. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### add_backup_access_point
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Add a backup access point.
 
 ```python
 async def add_backup_access_point(
@@ -34,39 +38,44 @@ async def add_backup_access_point(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.backup_access_points.add` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `ssid` | `str` | Required | The backup network's SSID, e.g. `"example-ssid"`. Keyword-only. |
+| `password` | `str` | Required | The backup network's password. Never logged. Keyword-only. |
+| `uuid` | `Optional[str]` | `None` | An optional client-supplied identifier for the backup network. Omitted from the request when `None`. Keyword-only. |
 
-Add a backup access point - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.backup_access_points.add`](/reference/domains/backup-access-points/#add)
+Wraps [`api.backup_access_points.add`](/reference/domains/backup-access-points/#add).
 
 ### backup_connectivity_check
 
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Run a backup connectivity check.
+
 ```python
-async def backup_connectivity_check(
-    network_id: Optional[str] = None,
-) -> Dict[str, Any]: ...
+async def backup_connectivity_check(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.backup_access_points.connectivity_check` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Run a backup connectivity check - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.backup_access_points.connectivity_check`](/reference/domains/backup-access-points/#connectivity_check)
+Wraps [`api.backup_access_points.connectivity_check`](/reference/domains/backup-access-points/#connectivity_check).
 
 ### delete_backup_access_point
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Delete a backup access point.
 
 ```python
 async def delete_backup_access_point(
@@ -75,49 +84,58 @@ async def delete_backup_access_point(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.backup_access_points.delete_backup_access_point` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `backup_network_id` | `str` | Required | The backup access point's bare ID. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Delete a backup access point - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.backup_access_points.delete_backup_access_point`](/reference/domains/backup-access-points/#delete_backup_access_point)
+Wraps [`api.backup_access_points.delete_backup_access_point`](/reference/domains/backup-access-points/#delete_backup_access_point).
 
 ### discover_backup_ssids
+
+Get discovered backup SSIDs.
 
 ```python
 async def discover_backup_ssids(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get discovered backup SSIDs - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.backup_access_points.discover_ssids`](/reference/domains/backup-access-points/#discover_ssids)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.backup_access_points.discover_ssids`](/reference/domains/backup-access-points/#discover_ssids).
 
 ### list_backup_access_points
 
+List Wi-Fi backup access points (verified read).
+
 ```python
-async def list_backup_access_points(
-    network_id: Optional[str] = None,
-) -> Dict[str, Any]: ...
+async def list_backup_access_points(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-List Wi-Fi backup access points - returns raw Eero API response (verified read).
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.backup_access_points.list`](/reference/domains/backup-access-points/#list)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.backup_access_points.list`](/reference/domains/backup-access-points/#list).
 
 ### rearrange_backup_access_points
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Reorder backup access points.
 
 ```python
 async def rearrange_backup_access_points(
@@ -126,39 +144,42 @@ async def rearrange_backup_access_points(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.backup_access_points.rearrange` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `order` | `List[str]` | Required | The backup access point IDs in the desired order. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Reorder backup access points - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.backup_access_points.rearrange`](/reference/domains/backup-access-points/#rearrange)
+Wraps [`api.backup_access_points.rearrange`](/reference/domains/backup-access-points/#rearrange).
 
 ### start_backup_ssid_discovery
 
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Start backup SSID discovery.
+
 ```python
-async def start_backup_ssid_discovery(
-    network_id: Optional[str] = None,
-) -> Dict[str, Any]: ...
+async def start_backup_ssid_discovery(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.backup_access_points.start_ssid_discovery` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Start backup SSID discovery - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.backup_access_points.start_ssid_discovery`](/reference/domains/backup-access-points/#start_ssid_discovery)
+Wraps [`api.backup_access_points.start_ssid_discovery`](/reference/domains/backup-access-points/#start_ssid_discovery).
 
 ### update_backup_access_point
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Update a backup access point.
 
 ```python
 async def update_backup_access_point(
@@ -175,14 +196,20 @@ async def update_backup_access_point(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.backup_access_points.update` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `backup_network_id` | `str` | Required | The backup access point's bare ID. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `ssid` | `Optional[str]` | `None` | The backup network's SSID. Omitted from the request when `None`. Keyword-only. |
+| `password` | `Optional[str]` | `None` | The backup network's password. Never logged. Omitted from the request when `None`. Keyword-only. |
+| `enabled` | `Optional[bool]` | `None` | Whether the backup network is enabled. Omitted from the request when `None`. Keyword-only. |
+| `uuid` | `Optional[str]` | `None` | The backup network's identifier. Omitted from the request when `None`. Keyword-only. |
+| `connectivity` | `Optional[Mapping[str, Any]]` | `None` | The backup network's connectivity status, forwarded to the API unchanged. Omitted from the request when `None`. Keyword-only. |
+| `created` | `Optional[str]` | `None` | The backup network's creation timestamp. Omitted from the request when `None`. Keyword-only. |
+| `last_updated_at` | `Optional[str]` | `None` | The backup network's last-updated timestamp. Omitted from the request when `None`. Keyword-only. |
 
-Update a backup access point - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.backup_access_points.update`](/reference/domains/backup-access-points/#update)
+Wraps [`api.backup_access_points.update`](/reference/domains/backup-access-points/#update).

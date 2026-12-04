@@ -1,37 +1,39 @@
 ---
 title: "Eero nodes"
-description: "EeroClient methods for Eero nodes (api.eeros): signatures, parameters, return values and side effects."
+description: "EeroClient methods that list and read eero nodes, reboot them, and control LEDs, nightlights, ports, and node actions, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 14
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.eeros`](/reference/domains/eeros/).
+These are `EeroClient` methods that wrap [`api.eeros`](/reference/domains/eeros/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` | `refresh_cache` |
-|---|---|---|---|
-| [`get_connections`](#get_connections) | Get an Eero device's client connections | explicit or preferred |  |
-| [`get_eero`](#get_eero) | Get information about a specific Eero device | auto-discover | yes |
-| [`get_eero_support`](#get_eero_support) | Get an eero's support record (404 on some nodes) | — |  |
-| [`get_eeros`](#get_eeros) | Get list of Eero devices | auto-discover | yes |
-| [`get_led_status`](#get_led_status) | Get LED status | explicit or preferred |  |
-| [`get_nightlight`](#get_nightlight) | Get nightlight settings | explicit or preferred |  |
-| [`led_cycle`](#led_cycle) | Cycle an eero's LED colours (unverified write) | — |  |
-| [`nightlight_override`](#nightlight_override) | Override the nightlight brightness (unverified write) | explicit or preferred |  |
-| [`node_action`](#node_action) | Run a node action (port power cycle, optionally with reboot) | explicit or preferred |  |
-| [`port_action`](#port_action) | Run a port action on an eero (unverified write) | explicit or preferred |  |
-| [`reboot_eero`](#reboot_eero) | Reboot an Eero device | auto-discover |  |
-| [`set_led`](#set_led) | Set LED on/off | explicit or preferred |  |
-| [`set_led_brightness`](#set_led_brightness) | Set LED brightness | explicit or preferred |  |
-| [`set_location`](#set_location) | Set the descriptive location label for an Eero device | explicit or preferred |  |
-| [`set_nightlight`](#set_nightlight) | Set nightlight settings | explicit or preferred |  |
-| [`set_nightlight_brightness`](#set_nightlight_brightness) | Set nightlight brightness | explicit or preferred |  |
-| [`set_nightlight_schedule`](#set_nightlight_schedule) | Set nightlight schedule | explicit or preferred |  |
+| Method | Description |
+|---|---|
+| [`get_connections`](#get_connections) | Get an Eero device's client connections. |
+| [`get_eero`](#get_eero) | Get information about a specific Eero device. <span class="api-tag api-tag--cached" title="Served from the in-memory cache; pass refresh_cache=True to bypass">cached</span> <span class="api-tag api-tag--auto-network" title="Falls back to the account's first network when no network is set">auto network</span> |
+| [`get_eero_support`](#get_eero_support) | Get an eero's support record (404 on some nodes). |
+| [`get_eeros`](#get_eeros) | Get list of Eero devices. <span class="api-tag api-tag--cached" title="Served from the in-memory cache; pass refresh_cache=True to bypass">cached</span> <span class="api-tag api-tag--auto-network" title="Falls back to the account's first network when no network is set">auto network</span> |
+| [`get_led_status`](#get_led_status) | Get LED status. |
+| [`get_nightlight`](#get_nightlight) | Get nightlight settings. |
+| [`led_cycle`](#led_cycle) | Cycle an eero's LED colors. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`nightlight_override`](#nightlight_override) | Override the nightlight brightness. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`node_action`](#node_action) | Run a node action (port power cycle, optionally with reboot). <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart the eero">may restart eero</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`port_action`](#port_action) | Run a port action on an eero. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`reboot_eero`](#reboot_eero) | Reboot an Eero device. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot-node" title="Restarts the targeted eero">restarts eero</span> <span class="api-tag api-tag--auto-network" title="Falls back to the account's first network when no network is set">auto network</span> |
+| [`set_led`](#set_led) | Set LED on/off. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
+| [`set_led_brightness`](#set_led_brightness) | Set LED brightness. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
+| [`set_location`](#set_location) | Set the descriptive location label for an Eero device. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_nightlight`](#set_nightlight) | Set nightlight settings. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_nightlight_brightness`](#set_nightlight_brightness) | Set nightlight brightness. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_nightlight_schedule`](#set_nightlight_schedule) | Set nightlight schedule. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### get_connections
+
+Get an Eero device's client connections.
 
 ```python
 async def get_connections(
@@ -40,15 +42,22 @@ async def get_connections(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get an Eero device's client connections - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | A bare eero ID, API-returned path, or absolute URL. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.eeros.get_connections`](/reference/domains/eeros/#get_connections)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.eeros.get_connections`](/reference/domains/eeros/#get_connections).
 
 ### get_eero
+
+<span class="api-tag api-tag--cached" title="Served from the in-memory cache; pass refresh_cache=True to bypass">cached</span> <span class="api-tag api-tag--auto-network" title="Falls back to the account's first network when no network is set">auto network</span>
+
+Get information about a specific Eero device.
 
 ```python
 async def get_eero(
@@ -58,38 +67,45 @@ async def get_eero(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network, else **auto-discovers** the first network via `get_networks()`.
-- Served from the in-memory cache when fresh; pass `refresh_cache=True` to bypass it.
-:::
-
-Get information about a specific Eero device - returns raw Eero API response.
-
 **Parameters**
 
-- `eero_id`: ID of the Eero device to get
-- `network_id`: ID of the network (uses preferred if None)
-- `refresh_cache`: Whether to refresh the cache
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | ID of the Eero device to get. |
+| `network_id` | `Optional[str]` | `None` | ID of the network (uses preferred if None). |
+| `refresh_cache` | `bool` | `False` | Whether to refresh the cache. |
 
-**Returns:** Raw API response: `{"meta": {...}, "data": {...}}`
+**Returns:** `Dict[str, Any]`: Raw API response: `{"meta": {...}, "data": {...}}`
 
 **Raises**
 
 - `EeroException`: If no network ID is available
 
-**Wraps:** [`api.eeros.get_eero`](/reference/domains/eeros/#get_eero)
+Wraps [`api.eeros.get_eero`](/reference/domains/eeros/#get_eero).
 
 ### get_eero_support
+
+Get an eero's support record (404 on some nodes).
 
 ```python
 async def get_eero_support(eero_serial: str) -> Dict[str, Any]: ...
 ```
 
-Get an eero's support record - returns raw Eero API response (404 on some nodes).
+**Parameters**
 
-**Wraps:** [`api.eeros.get_eero_support`](/reference/domains/eeros/#get_eero_support)
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_serial` | `str` | Required | A bare eero serial/ID, API-returned path, or absolute URL. |
+
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.eeros.get_eero_support`](/reference/domains/eeros/#get_eero_support).
 
 ### get_eeros
+
+<span class="api-tag api-tag--cached" title="Served from the in-memory cache; pass refresh_cache=True to bypass">cached</span> <span class="api-tag api-tag--auto-network" title="Falls back to the account's first network when no network is set">auto network</span>
+
+Get list of Eero devices.
 
 ```python
 async def get_eeros(
@@ -98,27 +114,24 @@ async def get_eeros(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network, else **auto-discovers** the first network via `get_networks()`.
-- Served from the in-memory cache when fresh; pass `refresh_cache=True` to bypass it.
-:::
-
-Get list of Eero devices - returns raw Eero API response.
-
 **Parameters**
 
-- `network_id`: ID of the network to get Eeros from (uses preferred if None)
-- `refresh_cache`: Whether to refresh the cache
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network to get Eeros from (uses preferred if None). |
+| `refresh_cache` | `bool` | `False` | Whether to refresh the cache. |
 
-**Returns:** Raw API response: `{"meta": {...}, "data": [...]}`
+**Returns:** `Dict[str, Any]`: Raw API response: `{"meta": {...}, "data": [...]}`
 
 **Raises**
 
 - `EeroException`: If no network ID is available
 
-**Wraps:** [`api.eeros.get_eeros`](/reference/domains/eeros/#get_eeros)
+Wraps [`api.eeros.get_eeros`](/reference/domains/eeros/#get_eeros).
 
 ### get_led_status
+
+Get LED status.
 
 ```python
 async def get_led_status(
@@ -127,15 +140,20 @@ async def get_led_status(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get LED status - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | A bare eero ID, API-returned path, or absolute URL. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.eeros.get_led_status`](/reference/domains/eeros/#get_led_status)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.eeros.get_led_status`](/reference/domains/eeros/#get_led_status).
 
 ### get_nightlight
+
+Get nightlight settings.
 
 ```python
 async def get_nightlight(
@@ -144,15 +162,22 @@ async def get_nightlight(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get nightlight settings - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | A bare eero ID, API-returned path, or absolute URL. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.eeros.get_nightlight`](/reference/domains/eeros/#get_nightlight)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.eeros.get_nightlight`](/reference/domains/eeros/#get_nightlight).
 
 ### led_cycle
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Cycle an eero's LED colors.
 
 ```python
 async def led_cycle(
@@ -164,15 +189,24 @@ async def led_cycle(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.eeros.led_cycle` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-Cycle an eero's LED colours - returns raw Eero API response (unverified write).
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_serial` | `str` | Required | A bare eero serial/ID, API-returned path, or absolute URL. |
+| `colors` | `Any` | Required | The color sequence to cycle through, sent as repeated `colors[]` form fields. Keyword-only. |
+| `duration` | `str` | Required | The total cycle duration, forwarded to the API unchanged. Keyword-only. |
+| `time_per_color` | `str` | Required | The time spent on each color, forwarded to the API unchanged. Keyword-only. |
 
-**Wraps:** [`api.eeros.led_cycle`](/reference/domains/eeros/#led_cycle)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.eeros.led_cycle`](/reference/domains/eeros/#led_cycle).
 
 ### nightlight_override
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Override the nightlight brightness.
 
 ```python
 async def nightlight_override(
@@ -183,20 +217,23 @@ async def nightlight_override(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.eeros.nightlight_override` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | A bare eero ID, API-returned path, or absolute URL. |
+| `brightness_percentage` | `int` | Required | Brightness level, an integer in [0, 100]. Keyword-only. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. Keyword-only. |
 
-Override the nightlight brightness - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.eeros.nightlight_override`](/reference/domains/eeros/#nightlight_override)
+Wraps [`api.eeros.nightlight_override`](/reference/domains/eeros/#nightlight_override).
 
 ### node_action
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart the eero">may restart eero</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Run a node action (port power cycle, optionally with reboot).
 
 ```python
 async def node_action(
@@ -206,26 +243,25 @@ async def node_action(
 ) -> Dict[str, Any]: ...
 ```
 
-:::caution[May reboot this eero]
-Power-cycles the eero's ports and, for `POWER_CYCLE_ALL_PORTS_AND_REBOOT`, reboots the eero.
-:::
+**Parameters**
 
-:::note[Logs a WARNING]
-The wrapped `api.eeros.node_action` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | A bare eero ID, API-returned path, or absolute URL. |
+| `action` | `str` | Required | `"POWER_CYCLE_ALL_PORTS"` or `"POWER_CYCLE_ALL_PORTS_AND_REBOOT"`. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
-
-Run a node action (port power cycle, optionally with reboot) - raw response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
 Unverified write; the reboot variant restarts the node.
 
-**Wraps:** [`api.eeros.node_action`](/reference/domains/eeros/#node_action)
+Wraps [`api.eeros.node_action`](/reference/domains/eeros/#node_action).
 
 ### port_action
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Run a port action on an eero.
 
 ```python
 async def port_action(
@@ -236,20 +272,24 @@ async def port_action(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.eeros.port_action` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | A bare eero ID, API-returned path, or absolute URL. |
+| `interface_number` | `str` | Required | The port's interface number, as returned by the eero's own port listing. |
+| `action` | `str` | Required | One of `"ENABLE_DATA"`, `"DISABLE_DATA"`, `"ENABLE_POE"`, `"DISABLE_POE"`, `"ENABLE_PORT"`, `"DISABLE_PORT"`, `"RESTART_POWER"`, `"ENABLE_PORT_SECURITY"`, `"DISABLE_PORT_SECURITY"`. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Run a port action on an eero - returns raw Eero API response (unverified write).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.eeros.port_action`](/reference/domains/eeros/#port_action)
+Wraps [`api.eeros.port_action`](/reference/domains/eeros/#port_action).
 
 ### reboot_eero
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot-node" title="Restarts the targeted eero">restarts eero</span> <span class="api-tag api-tag--auto-network" title="Falls back to the account's first network when no network is set">auto network</span>
+
+Reboot an Eero device.
 
 ```python
 async def reboot_eero(
@@ -258,31 +298,26 @@ async def reboot_eero(
 ) -> Dict[str, Any]: ...
 ```
 
-:::caution[Reboots this eero]
-Restarts the targeted eero only; the rest of the mesh stays up.
-:::
-
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network, else **auto-discovers** the first network via `get_networks()`.
-- Invalidates the related cached sections after the call.
-:::
-
-Reboot an Eero device - returns raw Eero API response.
-
 **Parameters**
 
-- `eero_id`: ID of the Eero device to reboot
-- `network_id`: ID of the network (uses preferred if None)
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | ID of the Eero device to reboot. |
+| `network_id` | `Optional[str]` | `None` | ID of the network (uses preferred if None). |
 
-**Returns:** Raw API response: `{"meta": {...}, "data": {...}}`
+**Returns:** `Dict[str, Any]`: Raw API response: `{"meta": {...}, "data": {...}}`
 
 **Raises**
 
 - `EeroException`: If no network ID is available
 
-**Wraps:** [`api.eeros.reboot_eero`](/reference/domains/eeros/#reboot_eero)
+Wraps [`api.eeros.reboot_eero`](/reference/domains/eeros/#reboot_eero).
 
 ### set_led
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span>
+
+Set LED on/off.
 
 ```python
 async def set_led(
@@ -292,16 +327,23 @@ async def set_led(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+**Parameters**
 
-Set LED on/off - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | A bare eero ID, API-returned path, or absolute URL. |
+| `enabled` | `bool` | Required | True to turn LED on, False to turn off. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.eeros.set_led`](/reference/domains/eeros/#set_led)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.eeros.set_led`](/reference/domains/eeros/#set_led).
 
 ### set_led_brightness
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span>
+
+Set LED brightness.
 
 ```python
 async def set_led_brightness(
@@ -311,16 +353,23 @@ async def set_led_brightness(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+**Parameters**
 
-Set LED brightness - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | A bare eero ID, API-returned path, or absolute URL. |
+| `brightness` | `int` | Required | Brightness level, an integer in [0, 100]. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.eeros.set_led_brightness`](/reference/domains/eeros/#set_led_brightness)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.eeros.set_led_brightness`](/reference/domains/eeros/#set_led_brightness).
 
 ### set_location
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set the descriptive location label for an Eero device.
 
 ```python
 async def set_location(
@@ -330,27 +379,25 @@ async def set_location(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.eeros.set_location` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | A bare eero ID, API-returned path, or absolute URL. |
+| `location` | `str` | Required | The new location label, e.g. `"Living Room"`. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Set the descriptive location label for an Eero device - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-:::caution
-This write has not been confirmed against a live network. Follow
-the read-compare-skip discipline: read `get_eero` first, and
-only issue this write when the stored location differs from the
-desired one.
-:::
+**Warning:** This write has not been confirmed against a live network. Follow the read-compare-skip discipline: read `get_eero` first, and only issue this write when the stored location differs from the desired one.
 
-**Wraps:** [`api.eeros.set_location`](/reference/domains/eeros/#set_location)
+Wraps [`api.eeros.set_location`](/reference/domains/eeros/#set_location).
 
 ### set_nightlight
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set nightlight settings.
 
 ```python
 async def set_nightlight(
@@ -362,27 +409,27 @@ async def set_nightlight(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.eeros.set_nightlight` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | A bare eero ID, API-returned path, or absolute URL. |
+| `enabled` | `Optional[bool]` | `None` | True to enable the nightlight, False to disable. Omitted from the request when `None`. |
+| `brightness_percentage` | `Optional[int]` | `None` | Brightness level, an integer in [0, 100]. Omitted from the request when `None`. |
+| `schedule` | `Optional[Dict[str, Any]]` | `None` | — |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Set nightlight settings - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-:::caution
-This write has not been confirmed against a live network.
-Follow the read-compare-skip discipline: read `get_nightlight`
-first, and only issue this write when the stored settings
-differ from the desired ones.
-:::
+**Warning:** This write has not been confirmed against a live network. Follow the read-compare-skip discipline: read `get_nightlight` first, and only issue this write when the stored settings differ from the desired ones.
 
-**Wraps:** [`api.eeros.set_nightlight`](/reference/domains/eeros/#set_nightlight)
+Wraps [`api.eeros.set_nightlight`](/reference/domains/eeros/#set_nightlight).
 
 ### set_nightlight_brightness
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set nightlight brightness.
 
 ```python
 async def set_nightlight_brightness(
@@ -392,22 +439,25 @@ async def set_nightlight_brightness(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.eeros.set_nightlight` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | A bare eero ID, API-returned path, or absolute URL. |
+| `brightness_percentage` | `int` | Required | — |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Set nightlight brightness - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-Convenience wrapper around `set_nightlight` for just the brightness
-field.
+Convenience wrapper around `set_nightlight` for just the brightness field.
 
-**Wraps:** [`set_nightlight`](#set_nightlight), which calls [`api.eeros.set_nightlight`](/reference/domains/eeros/#set_nightlight)
+Wraps [`api.eeros.set_nightlight`](/reference/domains/eeros/#set_nightlight) through [`set_nightlight`](#set_nightlight).
 
 ### set_nightlight_schedule
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set nightlight schedule.
 
 ```python
 async def set_nightlight_schedule(
@@ -417,17 +467,16 @@ async def set_nightlight_schedule(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.eeros.set_nightlight` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | A bare eero ID, API-returned path, or absolute URL. |
+| `schedule` | `Dict[str, Any]` | Required | — |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Set nightlight schedule - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-Convenience wrapper around `set_nightlight` for just the schedule
-field.
+Convenience wrapper around `set_nightlight` for just the schedule field.
 
-**Wraps:** [`set_nightlight`](#set_nightlight), which calls [`api.eeros.set_nightlight`](/reference/domains/eeros/#set_nightlight)
+Wraps [`api.eeros.set_nightlight`](/reference/domains/eeros/#set_nightlight) through [`set_nightlight`](#set_nightlight).

@@ -1,24 +1,28 @@
 ---
 title: "DHCP and connection"
-description: "EeroClient methods for DHCP and connection (api.dhcp): signatures, parameters, return values and side effects."
+description: "EeroClient methods that set DHCP, PPPoE, the WAN connection mode, and NAT port randomization, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 10
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.dhcp`](/reference/domains/dhcp/).
+These are `EeroClient` methods that wrap [`api.dhcp`](/reference/domains/dhcp/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` |
-|---|---|---|
-| [`set_connection_mode`](#set_connection_mode) | Set the WAN connection mode (unverified; may reboot the mesh) | explicit or preferred |
-| [`set_dhcp`](#set_dhcp) | Set DHCP configuration | explicit or preferred |
-| [`set_nat_port_randomization`](#set_nat_port_randomization) | Set NAT port randomisation (unverified; may reboot the mesh) | explicit or preferred |
-| [`set_pppoe`](#set_pppoe) | Set PPPoE credentials on an eero (unverified write) | — |
+| Method | Description |
+|---|---|
+| [`set_connection_mode`](#set_connection_mode) | Set the WAN connection mode. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_dhcp`](#set_dhcp) | Set DHCP configuration. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_nat_port_randomization`](#set_nat_port_randomization) | Set NAT port randomization. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_pppoe`](#set_pppoe) | Set PPPoE credentials on an eero. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### set_connection_mode
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set the WAN connection mode.
 
 ```python
 async def set_connection_mode(
@@ -27,24 +31,22 @@ async def set_connection_mode(
 ) -> Dict[str, Any]: ...
 ```
 
-:::caution[May reboot every eero]
-This is a settings-class write whose side effects have not been confirmed. A DNS write on the same `settings` endpoint is confirmed to reboot every eero, so treat this write as capable of the same: read first, skip the write when the value already matches, and never retry in a loop.
-:::
+**Parameters**
 
-:::note[Logs a WARNING]
-The wrapped `api.dhcp.set_connection_mode` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `mode` | `str` | Required | `"BRIDGE"` or `"NAT"` — the values declared for this field. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-Set the WAN connection mode - raw response (unverified; may reboot the mesh).
-
-**Wraps:** [`api.dhcp.set_connection_mode`](/reference/domains/dhcp/#set_connection_mode)
+Wraps [`api.dhcp.set_connection_mode`](/reference/domains/dhcp/#set_connection_mode).
 
 ### set_dhcp
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set DHCP configuration.
 
 ```python
 async def set_dhcp(
@@ -56,29 +58,30 @@ async def set_dhcp(
 ) -> Dict[str, Any]: ...
 ```
 
-:::danger[Reboots every eero]
-Live testing for [#136](https://github.com/fulviofreitas/eero-api/issues/136) confirmed that each DHCP write restarts every eero on the mesh, an outage of roughly eight minutes each time. Read the current configuration first, skip the write when it already matches, and never retry in a loop.
+:::danger[Restarts the mesh]
+Every eero on the network restarts and connected clients disconnect. Make the write conditional on the current state and never retry it in a loop; see [Network settings](/guides/network-settings/).
 :::
 
-:::note[Logs a WARNING]
-The wrapped `api.dhcp.set_dhcp` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `mode` | `Optional[str]` | `None` | `"automatic"`, `"manual"`, or `"custom"`. `"manual"` is accepted for backward compatibility and mapped to the wire value the API actually accepts, `"custom"` — the API refuses a literal `"manual"` with `400 dhcp.mode: error.form.enum.invalid` (see issue [#136](https://github.com/fulviofreitas/eero-api/issues/136)). Omitted from the request when `None`. Keyword-only. |
+| `custom` | `Optional[Mapping[str, Any]]` | `None` | Manual lease-range fields, sent only for the keys supplied: `start_ip`, `end_ip`, `subnet_ip`, `subnet_mask`. Omitted from the request when `None`. Keyword-only. |
+| `custom_v2` | `Optional[Mapping[str, Any]]` | `None` | Per-subnet lease-range fields, sent only for the keys supplied: `main`, `guest`, `subnetA`, `subnetB`, `supernet`. Omitted from the request when `None`. Keyword-only. |
 
-Set DHCP configuration - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-Settings-class write confirmed (issue [#136](https://github.com/fulviofreitas/eero-api/issues/136)) to restart every eero on
-the mesh -- roughly an eight-minute outage each time, the same
-behaviour already confirmed for the DNS write on this endpoint. Read
-the network first and skip when unchanged; never retry.
+Settings-class write confirmed (issue [#136](https://github.com/fulviofreitas/eero-api/issues/136)) to restart every eero on the mesh — roughly an eight-minute outage each time, the same behavior already confirmed for the DNS write on this endpoint. Read the network first and skip when unchanged; never retry.
 
-**Wraps:** [`api.dhcp.set_dhcp`](/reference/domains/dhcp/#set_dhcp)
+Wraps [`api.dhcp.set_dhcp`](/reference/domains/dhcp/#set_dhcp).
 
 ### set_nat_port_randomization
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set NAT port randomization.
 
 ```python
 async def set_nat_port_randomization(
@@ -87,24 +90,22 @@ async def set_nat_port_randomization(
 ) -> Dict[str, Any]: ...
 ```
 
-:::caution[May reboot every eero]
-This is a settings-class write whose side effects have not been confirmed. A DNS write on the same `settings` endpoint is confirmed to reboot every eero, so treat this write as capable of the same: read first, skip the write when the value already matches, and never retry in a loop.
-:::
+**Parameters**
 
-:::note[Logs a WARNING]
-The wrapped `api.dhcp.set_nat_port_randomization` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | `bool` | Required | True to enable NAT port randomization, False to disable. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-Set NAT port randomisation - raw response (unverified; may reboot the mesh).
-
-**Wraps:** [`api.dhcp.set_nat_port_randomization`](/reference/domains/dhcp/#set_nat_port_randomization)
+Wraps [`api.dhcp.set_nat_port_randomization`](/reference/domains/dhcp/#set_nat_port_randomization).
 
 ### set_pppoe
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set PPPoE credentials on an eero.
 
 ```python
 async def set_pppoe(
@@ -115,10 +116,14 @@ async def set_pppoe(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.dhcp.set_pppoe` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-Set PPPoE credentials on an eero - returns raw Eero API response (unverified write).
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_serial_or_id` | `str` | Required | A bare eero serial/ID, API-returned path, or absolute URL. |
+| `username` | `str` | Required | The PPPoE username. Keyword-only. |
+| `password` | `str` | Required | The PPPoE password. Never logged. Keyword-only. |
 
-**Wraps:** [`api.dhcp.set_pppoe`](/reference/domains/dhcp/#set_pppoe)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.dhcp.set_pppoe`](/reference/domains/dhcp/#set_pppoe).

@@ -855,7 +855,7 @@ class EeroClient:
             ``count`` key, if present, is set to the merged length.
         """
         # data["networks"] may be the nested {"count": N, "data": [...]}
-        # container (see wiki/Raw-Response-Format.md); merge into its list.
+        # container (see the raw response format page of the docs); merge into its list.
         container = networks if isinstance(networks, dict) else None
         owned = container.get("data") if container is not None else networks
         if not isinstance(owned, list):

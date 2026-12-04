@@ -1,63 +1,70 @@
 ---
 title: Introduction
-description: What eero-api is, who it is for, the design decisions behind it, its two entry points (EeroClient and EeroAPI), the projects built on it, and the Python versions it supports.
+description: eero-api is an unofficial async Python 3.12+ SDK that reads and changes Eero mesh Wi-Fi networks through the Eero cloud API, returning the API's raw JSON.
 ---
 
-eero-api is an async Python SDK for the Eero cloud API, the service the Eero mobile app uses to manage a mesh Wi-Fi network. With it you can read your networks, eero nodes, connected devices and profiles, and change settings such as DNS, the guest network or a profile's scheduled pauses.
+Use eero-api to read and change your Eero Wi-Fi network from Python. You can list your networks, eeros, connected devices, and profiles, and change settings such as DNS, the guest network, and a profile's scheduled pauses.
 
-It is published on PyPI as [`eero-api`](https://pypi.org/project/eero-api/) and imported as `eero`. This documentation covers version **8.5.3**.
+An Eero network is a _mesh_: several Wi-Fi access points that work together as one network. Each access point is an _eero_. eero-api talks to the Eero cloud API, the same service that the Eero mobile app uses.
 
-## Who it is for
+- **Package name on PyPI:** [`eero-api`](https://pypi.org/project/eero-api/)
+- **Import name:** `eero`
+- **Version these docs describe:** 8.5.3
+- **Python:** 3.12 or later
 
-- **Home-automation and monitoring builders** who want network state in a dashboard, an exporter or a home-automation hub.
-- **SREs and network administrators** who want to script routine changes, such as rotating a guest password or pausing a profile on a schedule.
-- **Tool authors** who need a dependable transport layer and prefer to shape the data themselves.
+## Who uses eero-api
 
-If you want a ready-made tool rather than a library, look at the [ecosystem](#ecosystem) first.
+- **Home-automation and monitoring developers** who want network state in a dashboard, an exporter, or a home-automation hub.
+- **SREs and network administrators** who script routine changes, such as rotating a guest password or pausing a profile on a schedule.
+- **Tool authors** who need a dependable transport layer and want to shape the data themselves.
 
-## Design
+If you want a ready-made tool instead of a library, see [Projects built on eero-api](#projects-built-on-eero-api).
 
-### Async only
+## How eero-api behaves
 
-Every network operation is a coroutine. There is no synchronous API, and neither client supports a plain `with` block. You drive the SDK from an event loop: `asyncio.run()` in a script, top-level `await` in a notebook, or your framework's own loop. [Quick start](/getting-started/quick-start/) shows both.
+### Every network operation is async
 
-### Raw JSON responses
+Every network operation is a coroutine. There is no synchronous API, and neither client supports a plain `with` block. Run the SDK from an event loop: `asyncio.run()` in a script, top-level `await` in a notebook, or your framework's own loop. The [quick start](/getting-started/quick-start/) shows each case.
 
-Methods return the API's response body unchanged, as a `Dict[str, Any]`:
+### Methods return the raw JSON response
+
+Every method returns the API's response body unchanged, as a `Dict[str, Any]`:
 
 ```python
-{"meta": {"code": 200, ...}, "data": ...}
+{"meta": {...}, "data": ...}
 ```
 
-`data` may be an object or a list, depending on the endpoint. The SDK does not rename fields, normalise values or wrap the result in model classes. This keeps the SDK honest about what the cloud actually returned, and means a new field appears in your code the day the API starts sending it. The cost is that you extract fields yourself. Read them with `.get()`, because the API is undocumented and fields can be missing.
+Depending on the endpoint, `data` is an object or a list. The SDK doesn't rename fields, convert values, or wrap results in model classes. You see exactly what the cloud returned, and a new field reaches your code as soon as the API sends it. In return, you extract fields yourself. Read them with `.get()`, because the API is undocumented and any field can be missing. For details, see [Raw response format](/reference/raw-responses/).
 
-### Secure credential storage
+### Credentials are stored securely
 
-You log in with a one-time code sent to your email address or phone. The resulting session token is saved to the OS keyring by default. You can choose a `0600` JSON file instead, or keep the token in memory only. See [Session persistence](/configuration/session-persistence/).
+You log in with a _verification code_, a one-time password (OTP) that Eero sends to your email address or phone. The SDK exchanges the code for a _session token_ and saves the token in the OS keyring by default. You can choose a JSON file with mode `0600` instead, or keep the token in memory only. For details, see [Session persistence](/configuration/session-persistence/).
 
-Most of the SDK's own loggers redact tokens, passwords, emails, phone numbers, serial numbers and MAC addresses. See [Logging and redaction](/guides/logging-and-redaction/).
+Most of the SDK's loggers redact session tokens, passwords, email addresses, phone numbers, serial numbers, and MAC addresses. For details, see [Logging and redaction](/guides/logging-and-redaction/).
 
-### A read cache
+### Reads are cached for 60 seconds
 
-`EeroClient` keeps an in-memory cache of account, network, eero, device and profile reads, valid for 60 seconds by default. Repeated reads in a script or a polling loop do not hit the API every time. Writes drop the cache entries they affect. See [Network targeting and caching](/guides/targeting-and-caching/).
+`EeroClient` caches account, network, eero, device, and profile reads in memory for 60 seconds by default. Repeated reads in a script or polling loop don't call the API every time. A write drops the cache entries that it affects. For details, see [Network targeting and caching](/guides/targeting-and-caching/).
 
-### Careful writes
+### Writes are never retried
 
-Some settings writes restart every eero on the network. A DNS change, for example, takes the whole mesh offline for a few minutes. The SDK documents which writes are known to do this, logs a warning before writes whose side effects are not fully characterised, and never retries a write on its own. The guides show the read, compare, then write pattern to use. See [Network settings](/guides/network-settings/).
+Some settings writes restart every eero on the network. A DNS change, for example, takes the whole mesh offline for several minutes. The SDK documents which writes are known to do this, logs a warning before writes whose side effects aren't fully characterized, and never retries a write by itself. To change settings safely, read the current value, compare it with the value you want, and write only when they differ. For the full pattern, see [Network settings](/guides/network-settings/).
 
-## Two entry points
+## Choose an entry point
+
+eero-api has two clients. Start with `EeroClient`. Use `EeroAPI` only when you need something that `EeroClient` doesn't offer; [Low-level API](/guides/low-level-api/) describes those cases.
 
 | | `EeroClient` | `EeroAPI` |
 |---|---|---|
 | Import | `from eero import EeroClient` | `from eero import EeroAPI` |
 | Shape | One flat object with more than 200 methods | 38 domain objects, such as `api.networks` and `api.dns` |
 | `network_id` | Optional: falls back to a preferred network | Required on every network-scoped call |
-| Cache | Yes, 60 s by default | No |
-| Recommended for | Almost everything | Explicit control, link-following with `parent=`, the transport escape hatch |
+| Cache | Yes, 60 seconds by default | No |
+| Use it for | Almost everything | Explicit control, following links with `parent=`, and raw transport calls |
 
-Start with `EeroClient`. Reach for `EeroAPI` when you need something the client does not offer. [Low-level EeroAPI](/guides/low-level-api/) explains when that is.
+The following program uses both clients:
 
-```python
+```python title="entry_points.py"
 import asyncio
 
 from eero import EeroAPI, EeroClient
@@ -65,37 +72,68 @@ from eero import EeroAPI, EeroClient
 
 async def main() -> None:
     async with EeroClient() as client:
-        devices = await client.get_devices()          # network resolved for you
+        devices = await client.get_devices()          # the client picks the network
+        print(devices["meta"])
 
     async with EeroAPI() as api:
         networks = await api.networks.get_networks()  # no cache, no defaults
+        print(networks["meta"])
 
 
 asyncio.run(main())
 ```
 
-## Ecosystem
+Both clients need a saved session token. To log in for the first time, follow the [quick start](/getting-started/quick-start/).
 
-These projects are built on eero-api:
+## Projects built on eero-api
 
-| Project | What it is |
-|---|---|
-| [eeroctl](https://github.com/fulviofreitas/eeroctl) | Terminal interface for Eero networks |
-| [eero-ui](https://github.com/fulviofreitas/eero-ui) | Svelte dashboard for network management |
-| [eero-prometheus-exporter](https://github.com/fulviofreitas/eero-prometheus-exporter) | Prometheus metrics for monitoring |
-| [home-assistant-eero](https://github.com/fulviofreitas/home-assistant-eero) | Home Assistant integration (HACS) for eero networks, eeros, profiles and devices |
-| [rusteero](https://github.com/fulviofreitas/rusteero) | Async Rust port of this library |
+- [eeroctl](https://github.com/fulviofreitas/eeroctl): a command-line interface for Eero networks.
+- [eero-ui](https://github.com/fulviofreitas/eero-ui): a Svelte dashboard for network management.
+- [eero-prometheus-exporter](https://github.com/fulviofreitas/eero-prometheus-exporter): Prometheus metrics for monitoring.
+- [home-assistant-eero](https://github.com/fulviofreitas/home-assistant-eero): a Home Assistant integration, installed through HACS, for networks, eeros, profiles, and devices.
+- [rusteero](https://github.com/fulviofreitas/rusteero): an async Rust port of this library.
+
+### Projects that use eero-api
+
+These community projects depend on eero-api:
+
+- [eero-dashboard](https://github.com/xrvk/eero-dashboard): a self-hosted React and FastAPI dashboard for Eero mesh networks.
+- [eero-cli](https://github.com/lidless-labs/eero-cli) by lidless-labs: a small CLI for non-interactive SMS login, device listing, and bulk device blocking.
+- [py-bandwith-monitor](https://github.com/awongCM/py-bandwith-monitor): a Python bandwidth monitor with an optional Eero data source.
+- [assorted](https://github.com/jss367/assorted/tree/master/network_debug/check_eero_routers): personal scripts that debug and inspect Eero routers.
+- [tripwire](https://github.com/mwhagedorn/tripwire): detects new, missing, renamed, or regrouped devices against a saved baseline, with a CLI and an MCP server.
+
+To list your project, open a pull request in the [eero-api repository](https://github.com/fulviofreitas/eero-api) that adds it to the README.
+
+### Build your own integration
+
+Projects built on eero-api tend to follow these practices:
+
+- **Own your schema.** Responses are raw, and the API is undocumented. Define your own types at your application's boundary, so that a renamed field breaks your code in one place. For an example, see [Add types in your own code](/reference/raw-responses/#add-types-in-your-own-code).
+- **Stay under the rate limit.** Plan for about 100 requests a minute per account. Raise `cache_timeout` instead of adding sleeps. For details, see [Rate limits](/guides/targeting-and-caching/#rate-limits).
+- **Store your own settings.** The SDK persists only the session token. Your project owns everything else, such as which network to use.
+- **Pin the version.** Major releases contain breaking changes. Before you upgrade, read the [Migration guide](/project/migration/).
 
 ## Supported Python versions
 
-eero-api requires Python 3.12 or later. The package declares support for Python 3.12, 3.13 and 3.14. Its runtime dependencies are `aiohttp`, `keyring` and `pydantic`. See [Installation](/installation/).
+eero-api requires Python 3.12 or later. The package declares support for Python 3.12, 3.13, and 3.14. Its runtime dependencies are `aiohttp`, `keyring`, and `pydantic`. For install options, see [Installation](/installation/).
 
-## Disclaimers
+## Limitations
 
 :::caution[Unofficial project]
-eero-api is not affiliated with or endorsed by Eero. The cloud API is undocumented and can change without notice. Pin the version you depend on, for example `eero-api==8.5.3`, and read the [changelog](https://github.com/fulviofreitas/eero-api/blob/master/CHANGELOG.md) before upgrading across a major version.
+eero-api isn't affiliated with or endorsed by Eero. The cloud API is undocumented and can change without notice. Pin the version you depend on, for example `eero-api==8.5.3`, and read the [changelog](https://github.com/fulviofreitas/eero-api/blob/master/CHANGELOG.md) before you upgrade to a new major version.
 :::
 
-:::note[Amazon sign-in accounts]
-If your Eero account signs in with Amazon, the email or phone one-time-code login may not work for it. The workaround is to have someone create a standard Eero account and invite it as an admin to your network. See [Authentication](/configuration/authentication/#accounts-that-sign-in-with-amazon).
-:::
+If your Eero account signs in with Amazon, the email or phone login might not work for it. As a workaround, invite a standard Eero account as an admin of your network and log in with that account. For the steps, see [Accounts that sign in with Amazon](/configuration/authentication/#accounts-that-sign-in-with-amazon).
+
+Use eero-api only with Eero accounts and networks that you own or administer.
+
+## Acknowledgments
+
+eero-api is a full rewrite inspired by [eero-client](https://github.com/343max/eero-client), created by GitHub user 343max.
+
+## Next steps
+
+- [Quick start](/getting-started/quick-start/): log in and list your devices.
+- [Installation](/installation/): install with pip, uv, or from source, and set up credential storage on servers.
+- [Use these docs with AI agents](/project/ai-agents/): machine-readable versions of this documentation.

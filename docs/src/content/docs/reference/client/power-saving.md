@@ -1,25 +1,29 @@
 ---
 title: "Power saving"
-description: "EeroClient methods for Power saving (api.power_saving): signatures, parameters, return values and side effects."
+description: "EeroClient methods that turn power saving on or off and manage power-saving schedules, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 24
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.power_saving`](/reference/domains/power-saving/).
+These are `EeroClient` methods that wrap [`api.power_saving`](/reference/domains/power-saving/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` |
-|---|---|---|
-| [`create_power_saving_schedule`](#create_power_saving_schedule) | Create a power-saving schedule | explicit or preferred |
-| [`delete_power_saving_schedule`](#delete_power_saving_schedule) | Delete a power-saving schedule | explicit or preferred |
-| [`get_power_saving_schedules`](#get_power_saving_schedules) | Get power-saving schedules (verified read) | explicit or preferred |
-| [`set_power_saving`](#set_power_saving) | Set power saving (unverified; may reboot the mesh) | explicit or preferred |
-| [`update_power_saving_schedule`](#update_power_saving_schedule) | Update a power-saving schedule | explicit or preferred |
+| Method | Description |
+|---|---|
+| [`create_power_saving_schedule`](#create_power_saving_schedule) | Create a power-saving schedule. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
+| [`delete_power_saving_schedule`](#delete_power_saving_schedule) | Delete a power-saving schedule. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
+| [`get_power_saving_schedules`](#get_power_saving_schedules) | Get power-saving schedules (verified read). |
+| [`set_power_saving`](#set_power_saving) | Set power saving. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`update_power_saving_schedule`](#update_power_saving_schedule) | Update a power-saving schedule. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
 
 ## Reference
 
 ### create_power_saving_schedule
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span>
+
+Create a power-saving schedule.
 
 ```python
 async def create_power_saving_schedule(
@@ -33,20 +37,28 @@ async def create_power_saving_schedule(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Create a power-saving schedule - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `name` | `str` | Required | The schedule's name. Keyword-only. |
+| `days` | `List[str]` | Required | A non-empty list of full English day names in any case; sent capitalized (`"Monday"`). Keyword-only. |
+| `start_time` | `str` | Required | The schedule's start time. Keyword-only. |
+| `end_time` | `str` | Required | The schedule's end time. Keyword-only. |
+| `enabled` | `bool` | `True` | Whether the schedule is enabled. Defaults to True. Keyword-only. |
 
-Live-verified 2026-12-03 (read-back, no node reboot). `days` must be
-full day names; any case is accepted and sent capitalised (the API
-refuses `"mon"` and `"monday"`). Anything else raises
-`EeroValidationException` before any request.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.power_saving.create_schedule`](/reference/domains/power-saving/#create_schedule)
+Live-verified 2026-12-03 (read-back, no node reboot). `days` must be full day names; any case is accepted and sent capitalized (the API refuses `"mon"` and `"monday"`). Anything else raises `EeroValidationException` before any request.
+
+Wraps [`api.power_saving.create_schedule`](/reference/domains/power-saving/#create_schedule).
 
 ### delete_power_saving_schedule
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span>
+
+Delete a power-saving schedule.
 
 ```python
 async def delete_power_saving_schedule(
@@ -55,33 +67,42 @@ async def delete_power_saving_schedule(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Delete a power-saving schedule - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `schedule_id` | `str` | Required | The schedule's bare ID. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+
+**Returns:** `Dict[str, Any]`: the raw API response.
 
 Live-verified 2026-12-03 (read-back, no node reboot).
 
-**Wraps:** [`api.power_saving.delete_schedule`](/reference/domains/power-saving/#delete_schedule)
+Wraps [`api.power_saving.delete_schedule`](/reference/domains/power-saving/#delete_schedule).
 
 ### get_power_saving_schedules
 
+Get power-saving schedules (verified read).
+
 ```python
-async def get_power_saving_schedules(
-    network_id: Optional[str] = None,
-) -> Dict[str, Any]: ...
+async def get_power_saving_schedules(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get power-saving schedules - returns raw Eero API response (verified read).
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.power_saving.get_schedules`](/reference/domains/power-saving/#get_schedules)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.power_saving.get_schedules`](/reference/domains/power-saving/#get_schedules).
 
 ### set_power_saving
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set power saving.
 
 ```python
 async def set_power_saving(
@@ -92,20 +113,23 @@ async def set_power_saving(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.power_saving.set_power_saving` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `enable` | `Optional[bool]` | `None` | Whether to enable power saving. Omitted from the request when `None`. Keyword-only. |
+| `power_saving_schedule_enabled` | `Optional[bool]` | `None` | Whether the power-saving schedule is enabled. Omitted from the request when `None`. Keyword-only. |
 
-Set power saving - raw response (unverified; may reboot the mesh).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.power_saving.set_power_saving`](/reference/domains/power-saving/#set_power_saving)
+Wraps [`api.power_saving.set_power_saving`](/reference/domains/power-saving/#set_power_saving).
 
 ### update_power_saving_schedule
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span>
+
+Update a power-saving schedule.
 
 ```python
 async def update_power_saving_schedule(
@@ -120,14 +144,20 @@ async def update_power_saving_schedule(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Update a power-saving schedule - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `schedule_id` | `str` | Required | The schedule's bare ID. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `name` | `Optional[str]` | `None` | The schedule's name. Omitted from the request when `None`. Keyword-only. |
+| `days` | `Optional[List[str]]` | `None` | Full English day names in any case, sent capitalized. Omitted from the request when `None`. Keyword-only. |
+| `start_time` | `Optional[str]` | `None` | The schedule's start time. Omitted from the request when `None`. Keyword-only. |
+| `end_time` | `Optional[str]` | `None` | The schedule's end time. Omitted from the request when `None`. Keyword-only. |
+| `enabled` | `Optional[bool]` | `None` | Whether the schedule is enabled. Omitted from the request when `None`. Keyword-only. |
 
-Live-verified 2026-12-03: a partial update changes only the supplied
-fields. `days` (when supplied) is normalised like
-`create_power_saving_schedule`.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.power_saving.update_schedule`](/reference/domains/power-saving/#update_schedule)
+Live-verified 2026-12-03: a partial update changes only the supplied fields. `days` (when supplied) is normalized like `create_power_saving_schedule`.
+
+Wraps [`api.power_saving.update_schedule`](/reference/domains/power-saving/#update_schedule).

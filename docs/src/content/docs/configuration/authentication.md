@@ -1,13 +1,20 @@
 ---
 title: Authentication
-description: How eero-api logs in with a one-time code, reuses and refreshes the session, logs out, and seeds a session token for headless and CI use. Covers every authentication method on EeroClient and its failure modes.
+description: Log in to eero-api with a verification code, check and recover the session, log out, and seed a session token for headless and CI jobs, with the exact return values and exceptions of each EeroClient authentication method.
 ---
 
-Eero has no password step in this SDK. You log in with a **one-time code**: `login()` asks Eero to send a code to an email address or phone number, and `verify()` exchanges that code for a **session token**. The SDK saves the token and attaches it to every later request.
+Log in to the Eero cloud with a verification code, keep the session working across runs, and run unattended jobs with a session token that you obtained earlier.
 
-All the methods on this page exist on `EeroClient`. The [`auth` method group](/reference/client/auth/) has their full signatures.
+The SDK has no password step. Instead, it uses two calls:
 
-## The login flow
+1. [`login()`](/reference/client/auth/#login) asks Eero to send a _verification code_, a one-time password (OTP), to an email address or phone number.
+2. [`verify()`](/reference/client/auth/#verify) exchanges the code for a _session token_. The SDK saves the token and attaches it to every later request.
+
+All the methods on this page exist on `EeroClient`. For full signatures, see the [`auth` method group](/reference/client/auth/).
+
+## Log in
+
+Before you begin, make sure that the account owns or administers the network, and that you can receive the code at the email address or phone number.
 
 ```python title="login.py"
 import asyncio
@@ -18,7 +25,7 @@ from eero import EeroAuthenticationException, EeroClient, EeroValidationExceptio
 async def main() -> None:
     async with EeroClient() as client:
         if client.is_authenticated:
-            print("A saved session was loaded.")
+            print("A saved session token was loaded.")
             return
 
         try:
@@ -40,50 +47,61 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-### `login(user_identifier)`
+### How login() behaves
 
-[`login()`](/reference/client/auth/#login) takes one string: an email address such as `"you@example.com"` or a phone number such as `"+15555550100"`.
+`login(user_identifier)` takes one string: an email address, such as `"you@example.com"`, or a phone number, such as `"+15555550100"`.
 
-- It returns `True` when Eero started a login, and `False` when the response carried no pending token.
-- Every API error, including an identifier the server rejects, raises `EeroAuthenticationException`. The API's error string is on `err.error_code`. The exceptions are a rate limit, which raises `EeroRateLimitException`, and network failures or timeouts, which raise `EeroNetworkException` or `EeroTimeoutException`.
-- The pending token is held in memory only and is **never saved**. A stored session stays untouched until `verify()` succeeds, so an abandoned login does not log you out. If the login request fails, the previous in-memory session is restored.
+- **Returns:** `True` when Eero started a login, and `False` when the response contained no pending token.
+- **Raises:** `EeroAuthenticationException` for every API error, including an identifier that the server rejects. The API's error string is in `err.error_code`. A rate limit raises `EeroRateLimitException` instead. A network failure or timeout raises `EeroNetworkException` or `EeroTimeoutException`.
+- **Storage:** the pending token is held in memory and is never saved. A stored session token stays untouched until `verify()` succeeds, so an abandoned login doesn't log you out. If the login request fails, the SDK restores the previous in-memory session.
 
-### `verify(verification_code)`
+### How verify() behaves
 
-[`verify()`](/reference/client/auth/#verify) sends the code. On success it returns `True`, saves the session to the configured storage and clears the client's cache.
+`verify(verification_code)` sends the code.
 
-- A wrong or expired code raises `EeroAuthenticationException`, with `envelope` and `error_code` set from the API's response.
-- Calling `verify()` with no login pending raises `EeroAuthenticationException("No session token available. Login first.")`.
+- **Returns:** `True` on success. The SDK then saves the session token to the configured storage and clears the client's cache.
+- **Raises:** `EeroAuthenticationException` for a wrong or expired code, with `envelope` and `error_code` set from the API's response. With no login pending, it raises `EeroAuthenticationException("No session token available. Login first.")`.
 
-### `resend_verification_code()`
+### Resend the verification code
 
-If the code does not arrive, call [`resend_verification_code()`](/reference/client/auth/#resend_verification_code) while the login is still pending. It returns `True` when the code was resent and `False` when the API refused. With no login pending it raises `EeroAuthenticationException`.
+If the code doesn't arrive, call [`resend_verification_code()`](/reference/client/auth/#resend_verification_code) while the login is still pending. The method returns `True` when Eero resent the code and `False` when the API refused. With no login pending, it raises `EeroAuthenticationException`.
 
-```python
-await client.login("you@example.com")
-if input("Did the code arrive? [y/N] ").lower() != "y":
-    await client.resend_verification_code()
-await client.verify(input("Verification code: ").strip())
+```python title="login_with_resend.py"
+import asyncio
+
+from eero import EeroClient
+
+
+async def main() -> None:
+    async with EeroClient() as client:
+        await client.login("you@example.com")
+        if input("Did the code arrive? [y/N] ").lower() != "y":
+            await client.resend_verification_code()
+        await client.verify(input("Verification code: ").strip())
+
+
+asyncio.run(main())
 ```
 
-## Checking the session
+## Check the session
 
-[`is_authenticated`](/reference/eero-client/#properties) is a **property**. Do not `await` it.
+Two [properties](/reference/eero-client/#properties) describe the session. Don't `await` them.
 
-It means only that a session token is present. The SDK keeps no expiry date and makes no request to check the token. The server is the only judge of whether a session is still valid, and you find out on the next call.
+- **`is_authenticated`** is `True` when a session token is present. The SDK stores no expiry date and makes no request to check the token. Only the server decides whether a session is still valid, and you find out on the next call.
+- **`credentials_persisted`** is `False` only when the SDK read back the last save and no storage backend had kept it. This happens, for example, with keyring-only storage on a machine that has no keyring. `login()` and `verify()` report only the API outcome, so check this property when losing the session at exit matters. For details, see [Session persistence](/configuration/session-persistence/).
 
-Stored credentials are loaded when you enter `async with`. Before that, `is_authenticated` is `False` even when a session is saved.
-
-`credentials_persisted` is the other property to know. It is `False` only when the last save was read back and no storage backend had kept it, for example a keyring-only setup on a machine without a keyring. `login()` and `verify()` return the API outcome only, so check this property when losing the session at exit would matter. See [Session persistence](/configuration/session-persistence/).
+The SDK loads stored credentials when you enter `async with`. Before that, `is_authenticated` is `False` even when a session token is saved.
 
 ## Session lifetime and refresh
 
-Sessions are long-lived and the server controls them:
+Sessions are long-lived, and the Eero server controls them.
 
-- **Refresh is automatic.** When the server answers a request with a 401 asking for a refresh (`error.session.refresh`), the SDK refreshes the session once and replays the original request. You never see the 401. Concurrent requests that hit this at the same time share one refresh.
-- **Expiry surfaces as an exception.** When the server reports the session as expired, invalid or revoked, the call raises `EeroAuthenticationException`, and `err.error_code` says which. A plain 401 on an ordinary call does **not** delete the stored token. A refresh that the server rejects as terminal does delete it.
+- **Refresh is automatic.** When the server answers with HTTP 401 and asks for a refresh (`error.session.refresh`), the SDK refreshes the session once and replays the original request. You never see that 401. Concurrent requests that need a refresh at the same time share one refresh.
+- **Expiry raises an exception.** When the server reports the session as expired, invalid, or revoked, the call raises `EeroAuthenticationException`, and `err.error_code` says which. A plain 401 on an ordinary call does **not** delete the stored session token. A refresh that the server rejects as final does delete it.
 
-To recover, clear the token and log in again:
+### Recover from an expired session
+
+To recover, clear the session token and log in again:
 
 ```python title="relogin.py"
 import asyncio
@@ -105,19 +123,23 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-## Ending a session
+## End a session
 
 | Method | Calls the API | What it removes |
 |---|---|---|
-| [`logout()`](/reference/client/auth/#logout) | Yes | Ends the session on the server, then deletes the stored token from every backend and clears the cache |
-| [`clear_session_token()`](/reference/client/auth/#clear_session_token) | No | Deletes the token from memory and from every storage backend, and clears the cache |
-| [`clear_auth_data()`](/reference/client/auth/#clear_auth_data) | No | Same as `clear_session_token()`, and also resets the preferred network, including one you set explicitly |
+| [`logout()`](/reference/client/auth/#logout) | Yes | Ends the session on the server, deletes the stored session token from every backend, and clears the cache |
+| [`clear_session_token()`](/reference/client/auth/#clear_session_token) | No | Deletes the session token from memory and from every storage backend, and clears the cache |
+| [`clear_auth_data()`](/reference/client/auth/#clear_auth_data) | No | Does the same as `clear_session_token()`, and also resets the preferred network, including one that you set explicitly |
 
-`logout()` returns `False`, and logs a warning, when there is no session to end. Otherwise it deletes the local token even if the server call fails with a 401, another API error, a network error or a timeout, and returns `True`. A rate limit (`EeroRateLimitException`) or validation error (`EeroValidationException`) from the logout call propagates, and the local token is kept.
+`logout()` behaves as follows:
+
+- With no session to end, it returns `False` and logs a warning.
+- Otherwise, it deletes the local session token and returns `True`, even if the server call fails with a 401, another API error, a network error, or a timeout.
+- If the call raises `EeroRateLimitException` or `EeroValidationException`, the exception propagates and the SDK keeps the local session token.
 
 ## Non-interactive use and CI
 
-Where nobody can type a code, give the client a session token you obtained earlier with [`set_session_token()`](/reference/client/auth/#set_session_token). It skips the one-time-code flow and saves the token to the configured storage immediately.
+If nobody can enter a verification code, give the client a session token that you obtained earlier. [`set_session_token()`](/reference/client/auth/#set_session_token) skips the login flow and saves the token to the configured storage immediately.
 
 ```python title="ci_job.py"
 import asyncio
@@ -127,9 +149,9 @@ from eero import EeroAuthenticationException, EeroClient
 
 
 async def main() -> None:
-    token = os.environ["EERO_SESSION_TOKEN"].strip()  # your own variable name
+    token = os.environ["EERO_SESSION_TOKEN"].strip()  # you choose the variable name
 
-    # Memory-only storage: the token is re-seeded on every run.
+    # Memory-only storage: the job seeds the session token on every run.
     async with EeroClient(use_keyring=False) as client:
         await client.set_session_token(token)
         try:
@@ -142,48 +164,50 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-- The SDK reads no environment variables itself. The variable name above is your choice.
-- The token must be a non-empty string of printable ASCII. An empty string, a non-string, or other characters raise `EeroValidationException`. In 8.5.3 the check misses a single trailing newline, such as one read from a secrets file, so always strip the value first.
+- The SDK reads no environment variables itself. You choose the variable name.
+- The session token must be a non-empty string of printable ASCII characters. An empty string, a non-string, or other characters raise `EeroValidationException`. In 8.5.3, the check misses a single trailing newline, such as one read from a secrets file, so always strip the value first.
 - `set_session_token()` clears the client's cache.
 
-:::caution[Treat the session token like a password]
-Anyone holding the token can manage your network until the server ends the session. Keep it in a secret store, never in source control or logs. The SDK's own log lines redact it, but your code must not print it.
+:::caution[Protect the session token like a password]
+Anyone who has the session token can manage your network until the server ends the session. Keep it in a secret store, and never put it in source control or logs. The SDK's own log lines redact it, but your code must not print it.
 :::
 
-## How the token is sent
+## How the SDK sends the session token
 
-You do not need to configure this, but it explains some behaviour:
+You don't need to configure this. It explains some behavior that you might observe.
 
-- The token travels in the `X-User-Token` header, and also as a legacy `s=<token>` cookie. In 8.5.3, `send_legacy_cookie=False` turns the cookie off only for the authentication requests (login, verification, logout and refresh). Data reads and writes always send it.
-- It is attached only to requests to the Eero API host over HTTPS. A request to any other host is sent without it.
-- Redirects are never followed, so the token cannot leak through one. A 3xx response raises `EeroAPIException`.
-- The token is never stored in the `aiohttp` cookie jar, including one you pass in through `session=`.
-
-See [Client options](/configuration/client-options/) for `send_legacy_cookie`.
+- The session token travels in the `X-User-Token` header, and also as a legacy `s=<token>` cookie. In 8.5.3, `send_legacy_cookie=False` turns off the cookie only for authentication requests: login, verification, logout, and refresh. Data reads and writes always send the cookie. For details, see [Client options](/configuration/client-options/#language-and-legacy-cookie).
+- The SDK attaches the session token only to HTTPS requests to the Eero API host. It sends requests to any other host without the token.
+- The SDK never follows redirects, so the token can't leak through one. A 3xx response raises `EeroAPIException`.
+- The SDK never stores the token in the `aiohttp` cookie jar, including a jar on a session that you pass in with `session=`.
 
 ## Accounts that sign in with Amazon
 
-If your Eero account signs in with Amazon, this email or phone login may not work for it.
+If your Eero account signs in with Amazon, the email or phone login might not work for it. As a workaround, log in with a second account that administers your network:
 
-The workaround:
-
-1. Have someone in your household create a standard Eero account with an email address or phone number.
+1. Ask someone in your household to create a standard Eero account with an email address or phone number.
 2. In the Eero app, invite that account as an admin of your network.
 3. Log in to the SDK with the new account.
 
-The invited admin account has full access to manage the network. Networks you administer through an invitation appear in `get_networks()` alongside any networks you own. See [Networks](/guides/networks/).
+The invited admin account has full access to manage the network. [`get_networks()`](/reference/client/networks/#get_networks) lists networks that you administer through an invitation together with any networks that you own. For details, see [Networks](/guides/networks/#networks-you-administer).
 
 ## Failure reference
 
-| Situation | What you get |
+| Situation | Result |
 |---|---|
-| `login()` rejected by the server | `EeroAuthenticationException`, with `error_code` |
-| `verify()` with a wrong or expired code | `EeroAuthenticationException`, with `envelope` and `error_code` |
-| `verify()` or `resend_verification_code()` with no login pending | `EeroAuthenticationException("No session token available. Login first.")` |
-| `resend_verification_code()` refused by the API | Returns `False` |
-| `set_session_token()` with an empty or non-ASCII token | `EeroValidationException` |
-| Any call after the server ended the session | `EeroAuthenticationException` |
+| The server rejects `login()` | `EeroAuthenticationException`, with `error_code` |
+| `verify()` gets a wrong or expired code | `EeroAuthenticationException`, with `envelope` and `error_code` |
+| `verify()` or `resend_verification_code()` runs with no login pending | `EeroAuthenticationException("No session token available. Login first.")` |
+| The API refuses `resend_verification_code()` | Returns `False` |
+| `set_session_token()` gets an empty or non-ASCII token | `EeroValidationException` |
+| Any call runs after the server ended the session | `EeroAuthenticationException` |
 | Too many attempts | `EeroRateLimitException`, with `retry_after` when the server sent one |
-| Network failure or timeout | `EeroNetworkException` or `EeroTimeoutException` |
+| A network failure or timeout | `EeroNetworkException` or `EeroTimeoutException` |
 
-The full hierarchy is on the [Exceptions](/reference/exceptions/) page.
+For the full exception hierarchy, see [Exceptions](/reference/exceptions/).
+
+## Related
+
+- [Session persistence](/configuration/session-persistence/): where the SDK stores the session token.
+- [Error handling](/guides/error-handling/#authentication-errors): how to handle authentication errors in your code.
+- [Troubleshooting](/troubleshooting/#login-and-session): fixes for common login problems.

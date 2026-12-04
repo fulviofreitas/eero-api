@@ -1,11 +1,13 @@
 ---
 title: Error handling
-description: Catch eero-api exceptions correctly, branch on error codes, handle rate limits and expired sessions, and retry failed reads with backoff while never retrying writes.
+description: Catch eero-api exceptions in the right order, branch on error_code, handle rate limits, validation errors, and expired sessions, and retry failed reads with backoff while never retrying writes.
 ---
 
-Every failure the SDK raises is a subclass of `EeroException`. This page shows how to catch them, which ones are worth retrying, and why writes must never be retried. The full class list, attributes and mapping rules are on the [Exceptions reference](/reference/exceptions/).
+Catch the exceptions that eero-api raises, decide which failures to retry, and recover safely from failed writes.
 
-## The classes you will meet
+Every exception that the SDK raises is a subclass of `EeroException`. For the full class list, attributes, and mapping rules, see the [Exceptions reference](/reference/exceptions/).
+
+## Exception classes
 
 ```text
 EeroException
@@ -22,13 +24,13 @@ EeroException
     └── EeroFeatureUnavailableException not available on this device or network
 ```
 
-:::caution[Rate-limit and validation errors are not API errors]
-`EeroRateLimitException` and `EeroValidationException` derive directly from `EeroException`, not from `EeroAPIException`. An `except EeroAPIException` handler does not catch a 429. Catch them explicitly, or catch `EeroException` as a final fallback.
+:::caution[Rate-limit and validation errors aren't API errors]
+`EeroRateLimitException` and `EeroValidationException` derive directly from `EeroException`, not from `EeroAPIException`. An `except EeroAPIException` handler doesn't catch an HTTP 429 response. Catch these classes explicitly, or catch `EeroException` as a final fallback.
 :::
 
-## Catching exceptions
+## Catch exceptions
 
-List specific classes before general ones, and finish with `EeroException`:
+List specific classes before general ones, and end with `EeroException`:
 
 ```python title="handle_errors.py"
 import asyncio
@@ -73,63 +75,61 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-### What an exception carries
+### Exception attributes
 
-| Attribute | On | Use it for |
+| Attribute | Available on | Use it for |
 |---|---|---|
-| `message` | every class | Human-readable text. It never contains the response body |
-| `error_code` | every class | The API's error string (`meta.error`) exactly as sent, or `None`. Branch on this, not on `message` |
-| `envelope` | every class | The parsed error body, or `None` |
-| `status_code` | `EeroAPIException` and its subclasses, `EeroAuthenticationException`, `EeroRateLimitException` | The HTTP status |
-| `retry_after` | `EeroRateLimitException` | Seconds to wait, from the `Retry-After` header, or `None` |
-| `field` | `EeroValidationException` | The rejected argument |
+| `message` | Every class | Human-readable text. It never contains the response body |
+| `error_code` | Every class | The API's error string (`meta.error`) exactly as sent, or `None`. Branch on this value, not on `message` |
+| `envelope` | Every class | The parsed error body, or `None` |
+| `status_code` | `EeroAPIException` and its subclasses, `EeroAuthenticationException`, and `EeroRateLimitException` | The HTTP status code |
+| `retry_after` | `EeroRateLimitException` | The number of seconds to wait, from the `Retry-After` header, or `None` |
+| `field` | `EeroValidationException` | The name of the rejected argument |
 
-`status_code` does not exist on `EeroException`, `EeroNetworkException`, `EeroTimeoutException` or `EeroValidationException`. When one handler covers several classes, read it with `getattr(err, "status_code", None)`.
+`EeroException`, `EeroNetworkException`, `EeroTimeoutException`, and `EeroValidationException` have no `status_code` attribute. When one handler covers several classes, read it with `getattr(err, "status_code", None)`.
 
-When the API rejects a request with details, they are in `envelope`, exactly as sent. Log the envelope when you investigate a rejected request.
+When the API rejects a request with details, `envelope` holds them exactly as sent. Log `envelope` when you investigate a rejected request.
 
 ## Authentication errors
 
-`EeroAuthenticationException` means there is no usable session:
+`EeroAuthenticationException` means that there is no usable session. It occurs in these cases:
 
-- you called a method before logging in, or before entering the client with `async with`
-- the session expired and could not be refreshed
-- the API answered 401.
+- You called a method before you logged in, or before you entered the client with `async with`.
+- The session expired and the SDK couldn't refresh it.
+- The API answered with HTTP 401.
 
-A 401 always maps to this class, whatever the error string says. When the API asks for a session refresh, the SDK refreshes once and replays the request, and raises only if the refresh fails. Recovery means logging in again. See [Authentication](/configuration/authentication/).
+The SDK maps every 401 response to this class, whatever the error string says. When the API asks for a session refresh, the SDK refreshes once and replays the request, and raises only if the refresh fails. To recover, log in again. For the steps, see [Recover from an expired session](/configuration/authentication/#recover-from-an-expired-session).
 
-`EeroAccessDeniedException` (403) is different: the session is valid but this account may not perform the action. Stored credentials are kept, and logging in again does not help.
+`EeroAccessDeniedException` (HTTP 403) is different: the session is valid, but this account isn't allowed to perform the action. The SDK keeps the stored credentials, and logging in again doesn't help.
 
 ## Validation errors
 
-`EeroValidationException` is raised in two places:
+The SDK raises `EeroValidationException` in two cases:
 
-- **Before any request**, when the SDK rejects an argument: an empty ID, a malformed DNS server address, too many DNS servers, a header value with control characters. Nothing is sent. `field` names the argument.
-- **By the API**, for an HTTP 400 that carries a validation error string. `field` is `"request"` and the details are in `envelope`.
+- **Before any request,** when the SDK rejects an argument, such as an empty ID, a malformed DNS server address, too many DNS servers, or a header value with control characters. The SDK sends nothing, and `field` names the argument.
+- **After an API response,** for an HTTP 400 response that carries a validation error string. `field` is `"request"`, and `envelope` holds the details.
 
-Both are bugs in the calling code or its input. Fix the input; do not retry.
+Both cases indicate a bug in the calling code or its input. Fix the input; don't retry.
 
 ## Rate limits
 
-The Eero cloud does not publish its limits. Plan for roughly 100 requests a minute per account. When you exceed the limit, the SDK raises `EeroRateLimitException`. It does not wait or retry for you.
+The Eero cloud doesn't publish its limits. Plan for about 100 requests a minute per account. When you exceed the limit, the SDK raises `EeroRateLimitException`. It doesn't wait or retry for you.
 
-`retry_after` holds the server's `Retry-After` hint in seconds when it sent one, capped at 86400 (one day). It is `None` when the header was missing or unreadable.
+`retry_after` holds the server's `Retry-After` value in seconds, capped at 86400 (one day). It is `None` when the header was missing or couldn't be read.
 
-The best response to a rate limit is to make fewer requests: share one `EeroClient` so its cache is used, fetch lists instead of single items, and lengthen polling intervals. See [Network targeting and caching](/guides/targeting-and-caching/#rate-limits).
+The best response to a rate limit is to send fewer requests. Share one `EeroClient` so that calls use its cache, fetch lists instead of single items, and increase polling intervals. For details, see [Rate limits in Network targeting and caching](/guides/targeting-and-caching/#rate-limits).
 
 ## Retrying reads
 
-Retry only reads, and only for failures that can succeed on a second attempt:
+Retry only reads, and only for failures that can succeed on a later attempt:
 
-| Failure | Retry a read? |
-|---|---|
-| `EeroNetworkException`, `EeroTimeoutException` | Yes, with backoff |
-| `EeroAPIException` with a 5xx `status_code` | Yes, with backoff |
-| `EeroRateLimitException` | Yes, after `retry_after` if given, else a long backoff |
-| `EeroAuthenticationException` | No. Log in again |
-| `EeroValidationException`, `EeroNotFoundException`, `EeroAccessDeniedException`, `EeroPremiumRequiredException`, `EeroFeatureUnavailableException` | No. Repeating gives the same answer |
+- **`EeroNetworkException` and `EeroTimeoutException`:** retry with backoff.
+- **`EeroAPIException` with a 5xx `status_code`:** retry with backoff.
+- **`EeroRateLimitException`:** retry after `retry_after` seconds if the server sent a value; otherwise, retry after a long backoff.
+- **`EeroAuthenticationException`:** don't retry. Log in again.
+- **`EeroValidationException`, `EeroNotFoundException`, `EeroAccessDeniedException`, `EeroPremiumRequiredException`, and `EeroFeatureUnavailableException`:** don't retry. A repeated request gets the same answer.
 
-The `get_retries` constructor option does not cover data reads in version 8.5.3 (see [Client options](/configuration/client-options/#retries)), so do this in your own code:
+In 8.5.3, the `get_retries` constructor option doesn't cover data reads (see [Retries](/configuration/client-options/#retries)), so retry in your own code:
 
 ```python title="retry_reads.py"
 import asyncio
@@ -188,22 +188,28 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-`EeroAPIException` subclasses such as `EeroNotFoundException` have 4xx statuses, so the helper re-raises them at once. A `retry_after` longer than `max_delay` is shortened here; if you want to honour long waits, raise instead and reschedule the work.
+`EeroAPIException` subclasses such as `EeroNotFoundException` have 4xx status codes, so the helper raises them again immediately. The helper shortens a `retry_after` value that is longer than `max_delay`. To honor long waits instead, raise the exception and reschedule the work.
 
 ## Never retry writes
 
-:::danger[A failed write is not a safe write to repeat]
-Do not retry a write automatically, whatever the exception. A timeout or a 5xx can arrive **after** the API has accepted the change. Several writes restart one eero or the whole mesh a few minutes after they are accepted, so a retry can queue a second restart, and a burst of them can keep the network from settling.
+:::danger[Don't repeat a failed write automatically]
+Don't retry a write automatically, whatever the exception. A timeout or a 5xx response can arrive **after** the API has accepted the change. Several writes restart one eero (access point) or the whole mesh a few minutes after the API accepts them. A retry can queue a second restart, and a series of restarts can keep the network from recovering.
 :::
 
-When a write fails:
+When a write fails, follow these steps:
 
-1. Read the current state with a fresh read (`refresh_cache=True`, or a method that is never cached).
-2. If the change is already there, you are done.
-3. Otherwise, decide in your code, or with a person, whether to try once more, later.
+1. Read the current state with a fresh read: pass `refresh_cache=True`, or use a method that is never cached.
+2. If the change is already there, stop.
+3. Otherwise, decide in your code, or with a person, whether to try once more later.
 
-The same check applies after a write that **succeeds**. A 200 means the request was accepted; the API is known to accept some requests that change nothing. Confirm by reading back. See [Network settings](/guides/network-settings/#the-safe-write-pattern).
+Apply the same check after a write that **succeeds**. HTTP 200 means that the API accepted the request, and the API is known to accept some requests that change nothing. Confirm the change by reading it back. For details, see [The safe write pattern](/guides/network-settings/#the-safe-write-pattern).
 
 ## Errors when logging out
 
-`logout()` clears the local session even when the server call fails, with two exceptions: a rate limit or a validation error is raised and the local token is kept, because the session may still be valid on the server. Try again later. See [Authentication](/configuration/authentication/).
+`logout()` clears the local session even when the server call fails, with two exceptions. A rate-limit error or a validation error propagates, and the SDK keeps the local session token, because the session might still be valid on the server. Try again later. For details, see [End a session](/configuration/authentication/#end-a-session).
+
+## Related
+
+- [Exceptions reference](/reference/exceptions/): every class and attribute.
+- [Error catalog](/reference/errors/): the API error strings and how the SDK maps them.
+- [Troubleshooting](/troubleshooting/): fixes for common errors.

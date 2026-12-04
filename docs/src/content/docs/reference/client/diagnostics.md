@@ -1,36 +1,44 @@
 ---
 title: "Diagnostics"
-description: "EeroClient methods for Diagnostics (api.diagnostics): signatures, parameters, return values and side effects."
+description: "EeroClient methods that read and run network diagnostics, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 11
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.diagnostics`](/reference/domains/diagnostics/).
+These are `EeroClient` methods that wrap [`api.diagnostics`](/reference/domains/diagnostics/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` |
-|---|---|---|
-| [`get_diagnostics`](#get_diagnostics) | Get network diagnostics | explicit or preferred |
-| [`run_diagnostics`](#run_diagnostics) | Run network diagnostics | explicit or preferred |
+| Method | Description |
+|---|---|
+| [`get_diagnostics`](#get_diagnostics) | Get network diagnostics. |
+| [`run_diagnostics`](#run_diagnostics) | Run network diagnostics. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### get_diagnostics
 
+Get network diagnostics.
+
 ```python
 async def get_diagnostics(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get network diagnostics - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.diagnostics.get_diagnostics`](/reference/domains/diagnostics/#get_diagnostics)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.diagnostics.get_diagnostics`](/reference/domains/diagnostics/#get_diagnostics).
 
 ### run_diagnostics
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Run network diagnostics.
 
 ```python
 async def run_diagnostics(
@@ -41,20 +49,16 @@ async def run_diagnostics(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.diagnostics.run_diagnostics` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `device` | `Optional[str]` | `None` | Optional device identifier to scope the diagnostics run to. Omitted from the request body when `None`. Keyword-only. |
+| `symptom` | `Optional[str]` | `None` | Optional symptom identifier describing the issue being diagnosed. Omitted from the request body when `None`. Keyword-only. |
 
-Run network diagnostics - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-:::caution
-The request body shape has not been confirmed against a live
-network. Follow the read-compare-skip discipline where
-applicable, and do not retry on failure.
-:::
+**Warning:** The request body shape has not been confirmed against a live network. Follow the read-compare-skip discipline where applicable, and do not retry on failure.
 
-**Wraps:** [`api.diagnostics.run_diagnostics`](/reference/domains/diagnostics/#run_diagnostics)
+Wraps [`api.diagnostics.run_diagnostics`](/reference/domains/diagnostics/#run_diagnostics).

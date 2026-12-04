@@ -1,17 +1,19 @@
 ---
 title: Installing eero-api
-description: Install eero-api with pip, uv or from source, check the installation, and set up credential storage on headless Linux, containers and CI where no OS keyring is available.
+description: Install eero-api with pip, uv, or from source, check the installation, and configure session-token storage on headless Linux, containers, and CI, where no OS keyring is available.
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
+Install eero-api into a Python environment, and configure where it stores your session token on machines that have no OS keyring.
+
 ## Requirements
 
-- **Python 3.12 or later.** The package declares support for 3.12, 3.13 and 3.14.
-- **Runtime dependencies**, installed automatically: `aiohttp>=3.9.1`, `keyring>=23.0.0` and `pydantic>=2.0.0`.
-- **An Eero account** that owns or administers the network, with an email address or phone number that can receive a one-time code.
+- **Python 3.12 or later.** The package declares support for Python 3.12, 3.13, and 3.14.
+- **Runtime dependencies:** `aiohttp>=3.9.1`, `keyring>=23.0.0`, and `pydantic>=2.0.0`. Your installer adds them automatically.
+- **An Eero account** that owns or administers the network. The account's email address or phone number must be able to receive a verification code, a one-time password (OTP) that Eero sends when you log in.
 
-## Install
+## Install the package
 
 <Tabs syncKey="installer">
 	<TabItem label="pip">
@@ -20,7 +22,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 pip install eero-api
 ```
 
-To pin the version these docs describe:
+To pin the version that these docs describe, run the following command:
 
 ```bash
 pip install "eero-api==8.5.3"
@@ -29,13 +31,13 @@ pip install "eero-api==8.5.3"
 	</TabItem>
 	<TabItem label="uv">
 
-Add it to a `uv`-managed project:
+To add eero-api to a uv-managed project, run the following command:
 
 ```bash
 uv add eero-api
 ```
 
-Or install it into the current environment:
+To install it into the current environment instead, run the following command:
 
 ```bash
 uv pip install eero-api
@@ -50,22 +52,20 @@ cd eero-api
 pip install -e ".[dev]"
 ```
 
-With `uv`, the equivalent is `uv sync --extra dev`. An editable install picks up your changes to `src/eero/` without reinstalling.
+With uv, the equivalent command is `uv sync --extra dev`. An editable install picks up your changes to `src/eero/` without a reinstall.
 
 	</TabItem>
 </Tabs>
 
-### Optional extras
+### Development extra
 
-The package has one extra, `dev`. It holds the development and test tooling, and you do not need it to use the SDK:
+The package has one optional extra, `dev`. It contains development and test tools. You don't need it to use the SDK.
 
-| Purpose | Packages |
-|---|---|
-| Testing | `pytest`, `pytest-asyncio`, `pytest-cov` |
-| Formatting and linting | `black`, `isort`, `ruff` |
-| Type checking | `mypy` |
-| Test helpers | `rich`, `click` |
-| Commit messages | `commitizen` |
+- **Testing:** `pytest`, `pytest-asyncio`, and `pytest-cov`.
+- **Formatting and linting:** `black`, `isort`, and `ruff`.
+- **Type checking:** `mypy`.
+- **Test helpers:** `rich` and `click`.
+- **Commit messages:** `commitizen`.
 
 ## Check the installation
 
@@ -73,15 +73,15 @@ The package has one extra, `dev`. It holds the development and test tooling, and
 python -c "import eero; print(eero.__version__)"
 ```
 
-This prints the installed version, for example `8.5.3`. The import name is `eero`, not `eero_api`.
+The command prints the installed version, such as `8.5.3`. The import name is `eero`, not `eero_api`.
 
 ## Credential storage on headless machines
 
-By default the SDK stores the session token in the OS keyring through the [`keyring`](https://pypi.org/project/keyring/) package. That uses the macOS Keychain, the Windows Credential Locker, or the Secret Service (GNOME Keyring, KWallet) on Linux desktops.
+By default, the SDK stores the session token in the OS keyring through the [`keyring` package](https://pypi.org/project/keyring/). On macOS, that is the Keychain. On Windows, it is the Windows Credential Locker. On a Linux desktop, it is the Secret Service, such as GNOME Keyring or KWallet.
 
-Headless Linux servers, containers and CI runners usually have no keyring service. The SDK does not fail in that case: login still works, but the session is kept only for the life of the process. A save that no backend retained logs a `WARNING` and sets `client.credentials_persisted` to `False`. The next run asks for a new code.
+Headless Linux servers, containers, and CI runners usually have no keyring service. On those machines, login still works, but the SDK keeps the session token only for the life of the process. When no backend keeps a saved token, the SDK logs a `WARNING` and sets `client.credentials_persisted` to `False`. The next run asks for a new verification code.
 
-On those machines, give the client a credential file:
+To keep the session token on a headless machine, store it in a file:
 
 ```python title="headless.py"
 import asyncio
@@ -90,7 +90,7 @@ from eero import EeroClient
 
 
 async def main() -> None:
-    # Skip the keyring entirely and store the token in a 0600 JSON file.
+    # Skip the keyring and store the session token in a JSON file with mode 0600.
     async with EeroClient(use_keyring=False, cookie_file="~/.config/eero/session.json") as client:
         print("authenticated:", client.is_authenticated)
 
@@ -98,32 +98,39 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-- The path is expanded (`~`) and made absolute. The parent directory is created if needed, and the file is written with mode `0600`.
-- In a container, put the file on a mounted volume so it survives restarts.
-- With `use_keyring=True` (the default) **and** a `cookie_file`, the keyring is tried first and the file is the fallback. This also works on machines where the keyring silently does nothing.
+The SDK handles the file as follows:
 
-:::caution[`use_keyring=False` without a file]
-`EeroClient(use_keyring=False)` with no `cookie_file` keeps the token in memory only. No error or warning tells you. This is useful in tests and for short-lived jobs that seed a token every run, and surprising everywhere else.
+- It expands `~` and makes the path absolute.
+- It creates the parent directory if the directory doesn't exist.
+- It writes the file with mode `0600`.
+
+In a container, put the file on a mounted volume so that the session token survives restarts.
+
+If you pass a `cookie_file` and keep `use_keyring=True` (the default), the SDK tries the keyring first and uses the file as a fallback. This combination also works on machines where the keyring accepts writes but keeps nothing.
+
+:::caution[use_keyring=False without a file keeps the token in memory]
+`EeroClient(use_keyring=False)` with no `cookie_file` keeps the session token in memory only, and no error or warning tells you so. Use this setting on purpose: in tests, and in short-lived jobs that seed a session token on every run.
 :::
 
-[Session persistence](/configuration/session-persistence/) explains every storage combination in detail.
+For every storage combination, see [Session persistence](/configuration/session-persistence/).
 
-## macOS: "operation not permitted" when activating a virtualenv
+## Fix "operation not permitted" on macOS
 
-If activating a virtual environment fails with an error like this:
+If activating a virtual environment on macOS fails with an error like the following, macOS has added quarantine attributes to the downloaded files:
 
 ```text
 (eval):source:1: operation not permitted: venv/bin/activate
 ```
 
-macOS has put quarantine attributes on the downloaded files. Clear them:
+To clear the attributes, run the following command:
 
 ```bash
 xattr -cr venv
 ```
 
-`uv` manages its own environments and does not run into this.
+Environments that uv manages don't have this problem.
 
 ## Next steps
 
-Continue with the [Quick start](/getting-started/quick-start/) to log in and make your first calls.
+- [Quick start](/getting-started/quick-start/): log in and make your first calls.
+- [Session persistence](/configuration/session-persistence/): choose where the session token is stored.

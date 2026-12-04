@@ -1,27 +1,31 @@
 ---
 title: "DNS"
-description: "EeroClient methods for DNS (api.dns): signatures, parameters, return values and side effects."
+description: "EeroClient methods that read DNS settings and set custom IPv4 and IPv6 servers, DNS caching, and the DNS mode, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 12
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.dns`](/reference/domains/dns/).
+These are `EeroClient` methods that wrap [`api.dns`](/reference/domains/dns/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` |
-|---|---|---|
-| [`clear_custom_dns`](#clear_custom_dns) | Switch DNS back to automatic | explicit or preferred |
-| [`get_dns_settings`](#get_dns_settings) | Get DNS settings | explicit or preferred |
-| [`set_custom_dns`](#set_custom_dns) | Set custom DNS from a mixed IPv4/IPv6 list | explicit or preferred |
-| [`set_custom_dns_ipv4`](#set_custom_dns_ipv4) | Set IPv4 custom DNS, leaving IPv6 untouched | explicit or preferred |
-| [`set_custom_dns_ipv6`](#set_custom_dns_ipv6) | Set IPv6 custom DNS, leaving IPv4 untouched | explicit or preferred |
-| [`set_dns_caching`](#set_dns_caching) | Set DNS caching | explicit or preferred |
-| [`set_dns_mode`](#set_dns_mode) | Set DNS mode | explicit or preferred |
+| Method | Description |
+|---|---|
+| [`clear_custom_dns`](#clear_custom_dns) | Switch DNS back to automatic. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`get_dns_settings`](#get_dns_settings) | Get DNS settings. |
+| [`set_custom_dns`](#set_custom_dns) | Set custom DNS from a mixed IPv4/IPv6 list. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_custom_dns_ipv4`](#set_custom_dns_ipv4) | Set IPv4 custom DNS, leaving IPv6 untouched. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_custom_dns_ipv6`](#set_custom_dns_ipv6) | Set IPv6 custom DNS, leaving IPv4 untouched. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_dns_caching`](#set_dns_caching) | Set DNS caching. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_dns_mode`](#set_dns_mode) | Set DNS mode. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### clear_custom_dns
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Switch DNS back to automatic.
 
 ```python
 async def clear_custom_dns(
@@ -30,41 +34,46 @@ async def clear_custom_dns(
 ) -> Dict[str, Any]: ...
 ```
 
-:::danger[Reboots every eero]
-Every DNS write reboots the whole mesh: every eero restarts and all clients lose Wi-Fi and internet while they do (observed 2026-09-12). Read the current settings first and skip the write when they already match, never retry in a loop, and treat the 200 response as "accepted", not "settled": the reboot follows minutes later.
+:::danger[Restarts the mesh]
+Every eero on the network restarts and connected clients disconnect. Make the write conditional on the current state and never retry it in a loop; see [Network settings](/guides/network-settings/).
 :::
 
-:::note[Logs a WARNING]
-The wrapped `api.dns.clear_custom_dns` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `family` | `Optional[str]` | `None` | "ipv4" or "ipv6" to clear a single family, or None (the default) to switch both to automatic. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Switch DNS back to automatic - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-Non-destructive: the API retains the configured servers. Pass
-family="ipv4" or "ipv6" to clear one family only.
+Non-destructive: the API retains the configured servers. Pass family="ipv4" or "ipv6" to clear one family only.
 
-**Wraps:** [`api.dns.clear_custom_dns`](/reference/domains/dns/#clear_custom_dns)
+Wraps [`api.dns.clear_custom_dns`](/reference/domains/dns/#clear_custom_dns).
 
 ### get_dns_settings
+
+Get DNS settings.
 
 ```python
 async def get_dns_settings(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get DNS settings - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.dns.get_dns_settings`](/reference/domains/dns/#get_dns_settings)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.dns.get_dns_settings`](/reference/domains/dns/#get_dns_settings).
 
 ### set_custom_dns
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set custom DNS from a mixed IPv4/IPv6 list.
 
 ```python
 async def set_custom_dns(
@@ -73,24 +82,26 @@ async def set_custom_dns(
 ) -> Dict[str, Any]: ...
 ```
 
-:::danger[Reboots every eero]
-Every DNS write reboots the whole mesh: every eero restarts and all clients lose Wi-Fi and internet while they do (observed 2026-09-12). Read the current settings first and skip the write when they already match, never retry in a loop, and treat the 200 response as "accepted", not "settled": the reboot follows minutes later.
+:::danger[Restarts the mesh]
+Every eero on the network restarts and connected clients disconnect. Make the write conditional on the current state and never retry it in a loop; see [Network settings](/guides/network-settings/).
 :::
 
-:::note[Logs a WARNING]
-The wrapped `api.dns.set_custom_dns` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `dns_servers` | `List[str]` | Required | DNS server IPs, at most MAX_DNS_SERVERS_PER_FAMILY per address family. e.g. ["1.1.1.1", "1.0.0.1", "2606:4700:4700::1111"]. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Set custom DNS from a mixed IPv4/IPv6 list - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.dns.set_custom_dns`](/reference/domains/dns/#set_custom_dns)
+Wraps [`api.dns.set_custom_dns`](/reference/domains/dns/#set_custom_dns).
 
 ### set_custom_dns_ipv4
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set IPv4 custom DNS, leaving IPv6 untouched.
 
 ```python
 async def set_custom_dns_ipv4(
@@ -99,24 +110,26 @@ async def set_custom_dns_ipv4(
 ) -> Dict[str, Any]: ...
 ```
 
-:::danger[Reboots every eero]
-Every DNS write reboots the whole mesh: every eero restarts and all clients lose Wi-Fi and internet while they do (observed 2026-09-12). Read the current settings first and skip the write when they already match, never retry in a loop, and treat the 200 response as "accepted", not "settled": the reboot follows minutes later.
+:::danger[Restarts the mesh]
+Every eero on the network restarts and connected clients disconnect. Make the write conditional on the current state and never retry it in a loop; see [Network settings](/guides/network-settings/).
 :::
 
-:::note[Logs a WARNING]
-The wrapped `api.dns.set_custom_dns_ipv4` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `dns_servers` | `List[str]` | Required | IPv4 server IPs, at most MAX_DNS_SERVERS_PER_FAMILY. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Set IPv4 custom DNS, leaving IPv6 untouched - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.dns.set_custom_dns_ipv4`](/reference/domains/dns/#set_custom_dns_ipv4)
+Wraps [`api.dns.set_custom_dns_ipv4`](/reference/domains/dns/#set_custom_dns_ipv4).
 
 ### set_custom_dns_ipv6
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set IPv6 custom DNS, leaving IPv4 untouched.
 
 ```python
 async def set_custom_dns_ipv6(
@@ -125,24 +138,26 @@ async def set_custom_dns_ipv6(
 ) -> Dict[str, Any]: ...
 ```
 
-:::danger[Reboots every eero]
-Every DNS write reboots the whole mesh: every eero restarts and all clients lose Wi-Fi and internet while they do (observed 2026-09-12). Read the current settings first and skip the write when they already match, never retry in a loop, and treat the 200 response as "accepted", not "settled": the reboot follows minutes later.
+:::danger[Restarts the mesh]
+Every eero on the network restarts and connected clients disconnect. Make the write conditional on the current state and never retry it in a loop; see [Network settings](/guides/network-settings/).
 :::
 
-:::note[Logs a WARNING]
-The wrapped `api.dns.set_custom_dns_ipv6` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `dns_servers` | `List[str]` | Required | IPv6 server IPs, at most MAX_DNS_SERVERS_PER_FAMILY. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Set IPv6 custom DNS, leaving IPv4 untouched - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.dns.set_custom_dns_ipv6`](/reference/domains/dns/#set_custom_dns_ipv6)
+Wraps [`api.dns.set_custom_dns_ipv6`](/reference/domains/dns/#set_custom_dns_ipv6).
 
 ### set_dns_caching
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set DNS caching.
 
 ```python
 async def set_dns_caching(
@@ -151,24 +166,26 @@ async def set_dns_caching(
 ) -> Dict[str, Any]: ...
 ```
 
-:::danger[Reboots every eero]
-Every DNS write reboots the whole mesh: every eero restarts and all clients lose Wi-Fi and internet while they do (observed 2026-09-12). Read the current settings first and skip the write when they already match, never retry in a loop, and treat the 200 response as "accepted", not "settled": the reboot follows minutes later.
+:::danger[Restarts the mesh]
+Every eero on the network restarts and connected clients disconnect. Make the write conditional on the current state and never retry it in a loop; see [Network settings](/guides/network-settings/).
 :::
 
-:::note[Logs a WARNING]
-The wrapped `api.dns.set_dns_caching` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | `bool` | Required | True to enable DNS caching, False to disable. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Set DNS caching - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.dns.set_dns_caching`](/reference/domains/dns/#set_dns_caching)
+Wraps [`api.dns.set_dns_caching`](/reference/domains/dns/#set_dns_caching).
 
 ### set_dns_mode
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set DNS mode.
 
 ```python
 async def set_dns_mode(
@@ -178,19 +195,18 @@ async def set_dns_mode(
 ) -> Dict[str, Any]: ...
 ```
 
-:::danger[Reboots every eero]
-Every DNS write reboots the whole mesh: every eero restarts and all clients lose Wi-Fi and internet while they do (observed 2026-09-12). Read the current settings first and skip the write when they already match, never retry in a loop, and treat the 200 response as "accepted", not "settled": the reboot follows minutes later.
+:::danger[Restarts the mesh]
+Every eero on the network restarts and connected clients disconnect. Make the write conditional on the current state and never retry it in a loop; see [Network settings](/guides/network-settings/).
 :::
 
-:::note[Logs a WARNING]
-The wrapped `api.dns.set_dns_mode` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `mode` | `str` | Required | "auto"/"automatic" or "custom". |
+| `custom_servers` | `Optional[List[str]]` | `None` | DNS servers to set. May mix IPv4 and IPv6 literals. Omit to re-enable the servers already stored on the network. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Set DNS mode - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.dns.set_dns_mode`](/reference/domains/dns/#set_dns_mode)
+Wraps [`api.dns.set_dns_mode`](/reference/domains/dns/#set_dns_mode).

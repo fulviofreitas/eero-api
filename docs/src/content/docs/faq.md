@@ -1,94 +1,135 @@
 ---
 title: FAQ
-description: Answers to common questions about eero-api, including whether it is official, sync use, which client to choose, where the session is stored, rate limits, network selection, response formats and which writes restart the mesh.
+description: Direct answers to common questions about eero-api, including supported Python versions, async use, choosing between EeroClient and EeroAPI, session storage, rate limits, network selection, and which writes restart the mesh.
 ---
+
+Each answer starts with the short answer, followed by details and a link to the full documentation. For error messages and failures, see [Troubleshooting](/troubleshooting/).
 
 ## General
 
-### Is this an official Eero or Amazon library?
+### Is eero-api an official Eero or Amazon library?
 
-No. eero-api is an unofficial, community-maintained project and is not affiliated with, endorsed by or supported by Eero or Amazon. The cloud API it talks to is undocumented and may change without notice.
+No. `eero-api` is an unofficial, community-maintained project. Eero and Amazon don't endorse, support, or have any affiliation with it. The cloud API that it uses is undocumented and can change without notice.
 
-### Which Python versions are supported?
+### Which Python versions does eero-api support?
 
-Python 3.12 and later. The package declares support for 3.12, 3.13 and 3.14.
+Python 3.12 and later. The package declares support for Python 3.12, 3.13, and 3.14.
+
+### How do I check which version is installed?
+
+Read `eero.__version__`:
+
+```bash
+python -c "import eero; print(eero.__version__)"
+```
 
 ### Is there a command-line tool?
 
-Not in this package. The [`eeroctl`](https://github.com/fulviofreitas/eeroctl) CLI is built on eero-api. See the ecosystem table in the [Introduction](/getting-started/introduction/).
+Not in this package. The [`eeroctl` command-line tool](https://github.com/fulviofreitas/eeroctl) is built on `eero-api`. For the related projects, see the [Introduction](/getting-started/introduction/).
 
-### Can I use it without `async`?
+### Can I use eero-api without async?
 
-The SDK is async only. In a synchronous script, put your calls in an `async def main()` and run it with `asyncio.run(main())`. In Jupyter or IPython you can use `await` directly in a cell. See the [Quick start](/getting-started/quick-start/).
+No, the SDK is async only. In a synchronous script, put your calls in an `async def main()` function and run it with `asyncio.run(main())`. In Jupyter or IPython, you can use `await` directly in a cell. See the [Quick start](/getting-started/quick-start/).
 
-### Should I use `EeroClient` or `EeroAPI`?
+```python
+import asyncio
 
-Use `EeroClient`. It adds a read cache, a preferred network and network auto-discovery, and it merges the networks you administer into `get_networks()`. Choose `EeroAPI` only if you want every call to reach the API and always pass `network_id` yourself. See [Low-level API](/guides/low-level-api/#when-to-use-it).
+from eero import EeroClient
+
+
+async def main() -> None:
+    async with EeroClient() as client:
+        networks = await client.get_networks()
+        print(networks["meta"])
+
+
+asyncio.run(main())
+```
+
+### Should I use EeroClient or EeroAPI?
+
+Use `EeroClient` for most tasks. It adds a read cache, a preferred network, and network auto-discovery, and its `get_networks()` includes networks that you administer as an invited admin. Choose `EeroAPI` only if you want every call to reach the API and you always pass `network_id` yourself. See [Low-level EeroAPI](/guides/low-level-api/).
 
 ## Authentication and storage
 
 ### How do I log in?
 
-Call `login()` with your email address or phone number, then `verify()` with the code Eero sends you. The session is then saved, so later runs need no login until the session expires. See [Authentication](/configuration/authentication/).
+Call `login()` with your email address or phone number, then call `verify()` with the verification code that Eero sends you. The SDK saves the session token, so later runs don't need to log in until the session expires. See [Authentication](/configuration/authentication/).
 
-### Where is my session stored?
+### Where does eero-api store my session token?
 
-By default, in the operating system's keyring, under the service `eero-api` and the account `auth-tokens`. Pass `cookie_file=` to add a file (mode 0600) as a fallback, used only when the keyring does not keep the token, or `use_keyring=False` with `cookie_file=` to use only the file. Only the session token is stored; your email address or phone number is not. See [Session persistence](/configuration/session-persistence/).
+By default, in the operating system keyring, under the service `eero-api` and the account `auth-tokens`.
 
-### Can I use it in CI or a container?
+- To add a credential file as a fallback, pass `cookie_file=`. The SDK writes the file with mode `0600` and uses it only when the keyring doesn't keep the session token.
+- To use only the file, pass `use_keyring=False` with `cookie_file=`.
 
-Yes. Either mount a credential file and pass `cookie_file=`, or seed a session from a secret with `set_session_token("YOUR-SESSION-TOKEN")` inside the client context. See [Non-interactive use and CI](/configuration/authentication/#non-interactive-use-and-ci).
+The SDK stores only the session token. It doesn't store your email address or phone number. See [Session persistence](/configuration/session-persistence/).
 
-### My account uses Sign in with Amazon. Can I use the SDK?
+### Can I use eero-api in CI or a container?
 
-Not with that account directly. Create a standard Eero account, invite it as an admin of your network from the Eero app, and log in with it. See [Accounts that sign in with Amazon](/configuration/authentication/#accounts-that-sign-in-with-amazon).
+Yes. Use one of these methods:
+
+- Mount a credential file and pass `cookie_file=`.
+- Store the session token as a secret, and pass it to `set_session_token("YOUR-SESSION-TOKEN")` inside the client context.
+
+See [Authentication](/configuration/authentication/).
+
+### Can I use an account that signs in with Amazon?
+
+Not directly. Create a standard Eero account, invite it as an admin of your network from the Eero app, and log in with that account. See [Authentication](/configuration/authentication/).
 
 ## Using the API
 
 ### Why do methods return dictionaries instead of objects?
 
-Every method returns the API's JSON response unchanged, as `{"meta": {...}, "data": ...}`. The API is undocumented and changes over time, so the SDK does not reshape it: your code sees exactly what the cloud sent. Read fields with `.get()`, and print a response to see what your network returns.
+Every method returns the API's JSON response unchanged, as `{"meta": {...}, "data": ...}`. The API is undocumented and changes over time, so the SDK doesn't reshape responses, and your code sees exactly what the cloud sent. Read fields with `.get()`, and print a response to see what your network returns. See [Raw response format](/reference/raw-responses/).
 
 ### Which network does a call act on?
 
-The `network_id` you pass. Otherwise the preferred network, which `get_networks()` sets to your first network. A few methods, such as `get_devices()`, discover a network by themselves; most do not and raise without one. See [Network targeting and caching](/guides/targeting-and-caching/).
+The `network_id` that you pass. If you don't pass one, `EeroClient` uses the preferred network, which `get_networks()` sets to your first network. A few methods, such as `get_devices()`, discover a network by themselves. Most methods don't, and raise an exception when no network is available. See [Network ID resolution](/reference/eero-client/#network-id-resolution).
 
-### Why is my data stale?
+### Why is my data out of date?
 
-`EeroClient` caches account, network, eero, device and profile reads for 60 seconds by default. Pass `refresh_cache=True` to read the current state, or change `cache_timeout`. Writes through the same client invalidate what they change. See [The read cache](/guides/targeting-and-caching/#the-read-cache).
+`EeroClient` caches account, network, eero, device, and profile reads for 60 seconds by default. To read the current state, pass `refresh_cache=True`, or lower `cache_timeout`. Writes through the same client invalidate the data they change. See [Network targeting and caching](/guides/targeting-and-caching/).
 
 ### What is the rate limit?
 
-It is not published. Plan for roughly 100 requests a minute per account. The SDK raises `EeroRateLimitException` when you hit it and does not retry by itself. See [Rate limits](/guides/error-handling/#rate-limits).
+The limit isn't published. Plan for about 100 requests a minute per account. When you exceed it, the SDK raises `EeroRateLimitException` and doesn't retry. See [Error handling](/guides/error-handling/).
 
 ### Does the SDK retry failed requests?
 
-Not data requests, in version 8.5.3. The `get_retries` option currently applies only to authentication requests, and no write or rate-limited request is ever retried. Retry reads in your own code. See [Retrying reads](/guides/error-handling/#retrying-reads).
+No, not data requests in version 8.5.3. The `get_retries` option applies only to authentication requests, and the SDK never retries a write or a rate-limited request. Retry reads in your own code. See [Error handling](/guides/error-handling/).
+
+### How do I call an endpoint that the SDK doesn't wrap?
+
+Use the transport methods that every domain object inherits: `get()`, `post()`, `put()`, and `delete()`. Pass the session token explicitly with `auth_token=`. See [Inherited transport methods](/reference/eero-api/#inherited-transport-methods).
 
 ## Writes
 
 ### Which writes restart my network?
 
+These writes restart eeros:
+
 - **Every DNS write** restarts every eero.
-- **DHCP writes** restart every eero, with an outage of about eight minutes.
+- **`set_dhcp()`** restarts every eero, with an outage of about eight minutes.
 - **`reboot_network()`** and **firmware updates** restart every eero.
 - **`reboot_eero()`** restarts one eero.
-- The **security and IPv6 toggles**, and some DHCP and WAN settings, **may** restart every eero; their effect has not been confirmed.
+- **Writes tagged "may restart mesh"**, including the security and IPv6 settings and some DHCP and WAN settings, might restart every eero. Their effect isn't confirmed.
 
-See [Network settings](/guides/network-settings/).
+The method reference pages tag each of these methods. See [Network settings](/guides/network-settings/).
 
 ### Why does a write return success when nothing changed?
 
-A 200 means the API accepted the request. It does not prove the change applied, and the API answers 200 even for fields it ignores. Read back after every write. See [The safe write pattern](/guides/network-settings/#the-safe-write-pattern).
+A 200 response means the API accepted the request. It doesn't prove that the change was applied, and the API returns 200 even for fields that it ignores. Read the value back after every write. See [Network settings](/guides/network-settings/).
 
 ### Why does the SDK log a warning before some writes?
 
-The warning marks writes whose side effects have not been fully confirmed on a live network. It reminds you to read first, skip the write when nothing would change, and never retry in a loop. See [The write warning](/guides/logging-and-redaction/#the-write-warning).
+The warning marks writes whose side effects aren't fully confirmed on a live network. It reminds you to read the current value first, skip the write when nothing would change, and never retry in a loop. See [Logging and redaction](/guides/logging-and-redaction/).
 
-### Can I pause a device or a group of devices?
+### How do I pause a device or a group of devices?
 
-Yes. Use `pause_device()` for one device, or put devices in a profile and use `pause_profile()`. For recurring pauses such as bedtimes, add a schedule to the profile. See [Devices](/guides/devices/#pause-internet-access) and [Profiles and schedules](/guides/profiles-and-schedules/).
+Use `pause_device()` for one device. For a group, put the devices in a profile and use `pause_profile()`. For recurring pauses, such as bedtimes, add a schedule to the profile. See [Devices](/guides/devices/) and [Profiles and schedules](/guides/profiles-and-schedules/).
 
 ### Do content filters work?
 
-Content filtering is an Eero Plus feature, and the SDK's content-filter writes are not verified against a live network. Without a subscription, a write can raise `EeroPremiumRequiredException` or return 200 and change nothing, so always read back. See [Content filters and blocked applications](/guides/profiles-and-schedules/#content-filters-and-blocked-applications).
+Not verified. Content filtering is an Eero Plus feature, and the SDK's content-filter writes aren't verified against a live network. Without a subscription, a write can raise `EeroPremiumRequiredException`, or return 200 and change nothing, so always read the value back. See [Profiles and schedules](/guides/profiles-and-schedules/).

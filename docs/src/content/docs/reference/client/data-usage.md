@@ -1,32 +1,34 @@
 ---
 title: "Data usage"
-description: "EeroClient methods for Data usage (api.data_usage): signatures, parameters, return values and side effects."
+description: "EeroClient methods that read data usage for the network, devices, eeros, and profiles, and set usage report settings, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 7
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.data_usage`](/reference/domains/data-usage/).
+These are `EeroClient` methods that wrap [`api.data_usage`](/reference/domains/data-usage/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` |
-|---|---|---|
-| [`get_data_usage`](#get_data_usage) | Get network-level data usage | explicit or preferred |
-| [`get_data_usage_breakdown`](#get_data_usage_breakdown) | Get a data usage breakdown | explicit or preferred |
-| [`get_data_usage_report_settings`](#get_data_usage_report_settings) | Get the data usage report settings for a network | explicit or preferred |
-| [`get_device_data_usage`](#get_device_data_usage) | Get data usage for a single device | explicit or preferred |
-| [`get_devices_data_usage`](#get_devices_data_usage) | Get per-device data usage | explicit or preferred |
-| [`get_eero_data_usage`](#get_eero_data_usage) | Get data usage for a single Eero device | explicit or preferred |
-| [`get_eeros_data_usage`](#get_eeros_data_usage) | Get data usage for every Eero device | explicit or preferred |
-| [`get_eeros_data_usage_summary`](#get_eeros_data_usage_summary) | Get a summary of data usage across all Eero devices | explicit or preferred |
-| [`get_profile_data_usage`](#get_profile_data_usage) | Get data usage for a single profile | explicit or preferred |
-| [`get_unprofiled_data_usage_summary`](#get_unprofiled_data_usage_summary) | Get a summary of data usage for unprofiled devices | explicit or preferred |
-| [`get_unprofiled_devices_data_usage`](#get_unprofiled_devices_data_usage) | Get data usage for devices not assigned to a profile | explicit or preferred |
-| [`set_data_usage_report_settings`](#set_data_usage_report_settings) | Set the data usage report settings for a network | explicit or preferred |
+| Method | Description |
+|---|---|
+| [`get_data_usage`](#get_data_usage) | Get network-level data usage. |
+| [`get_data_usage_breakdown`](#get_data_usage_breakdown) | Get a data usage breakdown. |
+| [`get_data_usage_report_settings`](#get_data_usage_report_settings) | Get the data usage report settings for a network. |
+| [`get_device_data_usage`](#get_device_data_usage) | Get data usage for a single device. |
+| [`get_devices_data_usage`](#get_devices_data_usage) | Get per-device data usage. |
+| [`get_eero_data_usage`](#get_eero_data_usage) | Get data usage for a single Eero device. |
+| [`get_eeros_data_usage`](#get_eeros_data_usage) | Get data usage for every Eero device. |
+| [`get_eeros_data_usage_summary`](#get_eeros_data_usage_summary) | Get a summary of data usage across all Eero devices. |
+| [`get_profile_data_usage`](#get_profile_data_usage) | Get data usage for a single profile. |
+| [`get_unprofiled_data_usage_summary`](#get_unprofiled_data_usage_summary) | Get a summary of data usage for unprofiled devices. |
+| [`get_unprofiled_devices_data_usage`](#get_unprofiled_devices_data_usage) | Get data usage for devices not assigned to a profile. |
+| [`set_data_usage_report_settings`](#set_data_usage_report_settings) | Set the data usage report settings for a network. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### get_data_usage
+
+Get network-level data usage.
 
 ```python
 async def get_data_usage(
@@ -36,31 +38,30 @@ async def get_data_usage(
     end: str,
     cadence: str,
     timezone: Optional[str] = None,
-    timeout: Optional[aiohttp.client.ClientTimeout] = None,
+    timeout: Optional[ClientTimeout] = None,
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
-
-Get network-level data usage - returns raw Eero API response.
-
-Thin wrapper over `DataUsageAPI.get_data_usage`. The reads in
-this family are time-windowed, so they are never cached.
-
 **Parameters**
 
-- `network_id`: ID of the network (uses preferred if None).
-- `start`: Window start, ISO 8601 timestamp.
-- `end`: Window end, ISO 8601 timestamp.
-- `cadence`: Bucket size for the returned series, `"daily"` or `"hourly"`.
-- `timezone`: Optional IANA timezone name.
-- `timeout`: Optional per-call `aiohttp.ClientTimeout` replacing the transport default (total 30 s, 10 s socket read) for this request only. All nine time-windowed data-usage reads accept it; `get_data_usage_report_settings` does not.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network (uses preferred if None). |
+| `start` | `str` | Required | Window start, ISO 8601 timestamp. Keyword-only. |
+| `end` | `str` | Required | Window end, ISO 8601 timestamp. Keyword-only. |
+| `cadence` | `str` | Required | Bucket size for the returned series, `"daily"` or `"hourly"`. Keyword-only. |
+| `timezone` | `Optional[str]` | `None` | Optional IANA timezone name. Keyword-only. |
+| `timeout` | `Optional[ClientTimeout]` | `None` | Optional per-call `aiohttp.ClientTimeout` replacing the transport default (total 30 s, 10 s socket read) for this request only. All nine time-windowed data-usage reads accept it; `get_data_usage_report_settings` does not. Keyword-only. |
 
-**Wraps:** [`api.data_usage.get_data_usage`](/reference/domains/data-usage/#get_data_usage)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Thin wrapper over `DataUsageAPI.get_data_usage`. The reads in this family are time-windowed, so they are never cached.
+
+Wraps [`api.data_usage.get_data_usage`](/reference/domains/data-usage/#get_data_usage).
 
 ### get_data_usage_breakdown
+
+Get a data usage breakdown.
 
 ```python
 async def get_data_usage_breakdown(
@@ -70,40 +71,50 @@ async def get_data_usage_breakdown(
     end: str,
     cadence: Optional[str] = None,
     timezone: Optional[str] = None,
-    timeout: Optional[aiohttp.client.ClientTimeout] = None,
+    timeout: Optional[ClientTimeout] = None,
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get a data usage breakdown - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `start` | `str` | Required | Window start, ISO 8601 timestamp. Keyword-only. |
+| `end` | `str` | Required | Window end, ISO 8601 timestamp. Keyword-only. |
+| `cadence` | `Optional[str]` | `None` | Optional bucket size, `"daily"` or `"hourly"`. Omitted from the request when `None`. Keyword-only. |
+| `timezone` | `Optional[str]` | `None` | Optional IANA timezone name. Keyword-only. |
+| `timeout` | `Optional[ClientTimeout]` | `None` | Optional per-call `aiohttp.ClientTimeout` replacing the transport default (total 30 s, 10 s socket read) for this request only. Omitted from the request when `None`. Keyword-only. |
 
-Thin wrapper over `DataUsageAPI.get_breakdown`. Not cached; the
-read is time-windowed.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.data_usage.get_breakdown`](/reference/domains/data-usage/#get_breakdown)
+Thin wrapper over `DataUsageAPI.get_breakdown`. Not cached; the read is time-windowed.
+
+Wraps [`api.data_usage.get_breakdown`](/reference/domains/data-usage/#get_breakdown).
 
 ### get_data_usage_report_settings
 
+Get the data usage report settings for a network.
+
 ```python
-async def get_data_usage_report_settings(
-    network_id: Optional[str] = None,
-) -> Dict[str, Any]: ...
+async def get_data_usage_report_settings(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get the data usage report settings for a network - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+
+**Returns:** `Dict[str, Any]`: the raw API response.
 
 Thin wrapper over `DataUsageAPI.get_report_settings`.
 
-**Wraps:** [`api.data_usage.get_report_settings`](/reference/domains/data-usage/#get_report_settings)
+Wraps [`api.data_usage.get_report_settings`](/reference/domains/data-usage/#get_report_settings).
 
 ### get_device_data_usage
+
+Get data usage for a single device.
 
 ```python
 async def get_device_data_usage(
@@ -114,22 +125,31 @@ async def get_device_data_usage(
     end: str,
     cadence: str,
     timezone: Optional[str] = None,
-    timeout: Optional[aiohttp.client.ClientTimeout] = None,
+    timeout: Optional[ClientTimeout] = None,
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get data usage for a single device - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `device_mac` | `str` | Required | MAC address of the device to query. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `start` | `str` | Required | Window start, ISO 8601 timestamp. Keyword-only. |
+| `end` | `str` | Required | Window end, ISO 8601 timestamp. Keyword-only. |
+| `cadence` | `str` | Required | Bucket size for the returned series, `"daily"` or `"hourly"`. Keyword-only. |
+| `timezone` | `Optional[str]` | `None` | Optional IANA timezone name. Keyword-only. |
+| `timeout` | `Optional[ClientTimeout]` | `None` | Optional per-call `aiohttp.ClientTimeout` replacing the transport default (total 30 s, 10 s socket read) for this request only. Omitted from the request when `None`. Keyword-only. |
 
-Thin wrapper over `DataUsageAPI.get_device_usage`. Not cached;
-the read is time-windowed.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.data_usage.get_device_usage`](/reference/domains/data-usage/#get_device_usage)
+Thin wrapper over `DataUsageAPI.get_device_usage`. Not cached; the read is time-windowed.
+
+Wraps [`api.data_usage.get_device_usage`](/reference/domains/data-usage/#get_device_usage).
 
 ### get_devices_data_usage
+
+Get per-device data usage.
 
 ```python
 async def get_devices_data_usage(
@@ -140,22 +160,31 @@ async def get_devices_data_usage(
     cadence: Optional[str] = None,
     timezone: Optional[str] = None,
     profile_id: Optional[str] = None,
-    timeout: Optional[aiohttp.client.ClientTimeout] = None,
+    timeout: Optional[ClientTimeout] = None,
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get per-device data usage - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `start` | `str` | Required | Window start, ISO 8601 timestamp. Keyword-only. |
+| `end` | `str` | Required | Window end, ISO 8601 timestamp. Keyword-only. |
+| `cadence` | `Optional[str]` | `None` | Optional bucket size, `"daily"` or `"hourly"`. Omitted from the request when `None`. Keyword-only. |
+| `timezone` | `Optional[str]` | `None` | Optional IANA timezone name. Keyword-only. |
+| `profile_id` | `Optional[str]` | `None` | Optional profile ID to scope the results to devices on a single profile. Omitted from the request when `None`. Keyword-only. |
+| `timeout` | `Optional[ClientTimeout]` | `None` | Optional per-call `aiohttp.ClientTimeout` replacing the transport default (total 30 s, 10 s socket read) for this request only. Omitted from the request when `None`. Keyword-only. |
 
-Thin wrapper over `DataUsageAPI.get_devices_usage`. Not cached;
-the read is time-windowed.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.data_usage.get_devices_usage`](/reference/domains/data-usage/#get_devices_usage)
+Thin wrapper over `DataUsageAPI.get_devices_usage`. Not cached; the read is time-windowed.
+
+Wraps [`api.data_usage.get_devices_usage`](/reference/domains/data-usage/#get_devices_usage).
 
 ### get_eero_data_usage
+
+Get data usage for a single Eero device.
 
 ```python
 async def get_eero_data_usage(
@@ -166,22 +195,31 @@ async def get_eero_data_usage(
     end: str,
     cadence: str,
     timezone: Optional[str] = None,
-    timeout: Optional[aiohttp.client.ClientTimeout] = None,
+    timeout: Optional[ClientTimeout] = None,
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get data usage for a single Eero device - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `eero_id` | `str` | Required | ID of the Eero device to query. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `start` | `str` | Required | Window start, ISO 8601 timestamp. Keyword-only. |
+| `end` | `str` | Required | Window end, ISO 8601 timestamp. Keyword-only. |
+| `cadence` | `str` | Required | Bucket size for the returned series, `"daily"` or `"hourly"`. Keyword-only. |
+| `timezone` | `Optional[str]` | `None` | Optional IANA timezone name. Keyword-only. |
+| `timeout` | `Optional[ClientTimeout]` | `None` | Optional per-call `aiohttp.ClientTimeout` replacing the transport default (total 30 s, 10 s socket read) for this request only. Omitted from the request when `None`. Keyword-only. |
 
-Thin wrapper over `DataUsageAPI.get_eero_usage`. Not cached;
-the read is time-windowed.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.data_usage.get_eero_usage`](/reference/domains/data-usage/#get_eero_usage)
+Thin wrapper over `DataUsageAPI.get_eero_usage`. Not cached; the read is time-windowed.
+
+Wraps [`api.data_usage.get_eero_usage`](/reference/domains/data-usage/#get_eero_usage).
 
 ### get_eeros_data_usage
+
+Get data usage for every Eero device.
 
 ```python
 async def get_eeros_data_usage(
@@ -191,22 +229,30 @@ async def get_eeros_data_usage(
     end: str,
     cadence: str,
     timezone: Optional[str] = None,
-    timeout: Optional[aiohttp.client.ClientTimeout] = None,
+    timeout: Optional[ClientTimeout] = None,
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get data usage for every Eero device - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `start` | `str` | Required | Window start, ISO 8601 timestamp. Keyword-only. |
+| `end` | `str` | Required | Window end, ISO 8601 timestamp. Keyword-only. |
+| `cadence` | `str` | Required | Bucket size for the returned series, `"daily"` or `"hourly"`. Keyword-only. |
+| `timezone` | `Optional[str]` | `None` | Optional IANA timezone name. Keyword-only. |
+| `timeout` | `Optional[ClientTimeout]` | `None` | Optional per-call `aiohttp.ClientTimeout` replacing the transport default (total 30 s, 10 s socket read) for this request only. Omitted from the request when `None`. Keyword-only. |
 
-Thin wrapper over `DataUsageAPI.get_eeros_usage`. Not cached;
-the read is time-windowed.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.data_usage.get_eeros_usage`](/reference/domains/data-usage/#get_eeros_usage)
+Thin wrapper over `DataUsageAPI.get_eeros_usage`. Not cached; the read is time-windowed.
+
+Wraps [`api.data_usage.get_eeros_usage`](/reference/domains/data-usage/#get_eeros_usage).
 
 ### get_eeros_data_usage_summary
+
+Get a summary of data usage across all Eero devices.
 
 ```python
 async def get_eeros_data_usage_summary(
@@ -216,22 +262,30 @@ async def get_eeros_data_usage_summary(
     end: str,
     cadence: str,
     timezone: Optional[str] = None,
-    timeout: Optional[aiohttp.client.ClientTimeout] = None,
+    timeout: Optional[ClientTimeout] = None,
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get a summary of data usage across all Eero devices - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `start` | `str` | Required | Window start, ISO 8601 timestamp. Keyword-only. |
+| `end` | `str` | Required | Window end, ISO 8601 timestamp. Keyword-only. |
+| `cadence` | `str` | Required | Bucket size for the returned series, `"daily"` or `"hourly"`. Keyword-only. |
+| `timezone` | `Optional[str]` | `None` | Optional IANA timezone name. Keyword-only. |
+| `timeout` | `Optional[ClientTimeout]` | `None` | Optional per-call `aiohttp.ClientTimeout` replacing the transport default (total 30 s, 10 s socket read) for this request only. Omitted from the request when `None`. Keyword-only. |
 
-Thin wrapper over `DataUsageAPI.get_eeros_summary`. Not cached;
-the read is time-windowed.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.data_usage.get_eeros_summary`](/reference/domains/data-usage/#get_eeros_summary)
+Thin wrapper over `DataUsageAPI.get_eeros_summary`. Not cached; the read is time-windowed.
+
+Wraps [`api.data_usage.get_eeros_summary`](/reference/domains/data-usage/#get_eeros_summary).
 
 ### get_profile_data_usage
+
+Get data usage for a single profile.
 
 ```python
 async def get_profile_data_usage(
@@ -242,22 +296,31 @@ async def get_profile_data_usage(
     end: str,
     cadence: str,
     timezone: Optional[str] = None,
-    timeout: Optional[aiohttp.client.ClientTimeout] = None,
+    timeout: Optional[ClientTimeout] = None,
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get data usage for a single profile - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `profile_id` | `str` | Required | ID of the profile to query. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `start` | `str` | Required | Window start, ISO 8601 timestamp. Keyword-only. |
+| `end` | `str` | Required | Window end, ISO 8601 timestamp. Keyword-only. |
+| `cadence` | `str` | Required | Bucket size for the returned series, `"daily"` or `"hourly"`. Keyword-only. |
+| `timezone` | `Optional[str]` | `None` | Optional IANA timezone name. Keyword-only. |
+| `timeout` | `Optional[ClientTimeout]` | `None` | Optional per-call `aiohttp.ClientTimeout` replacing the transport default (total 30 s, 10 s socket read) for this request only. Omitted from the request when `None`. Keyword-only. |
 
-Thin wrapper over `DataUsageAPI.get_profile_usage`. Not cached;
-the read is time-windowed.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.data_usage.get_profile_usage`](/reference/domains/data-usage/#get_profile_usage)
+Thin wrapper over `DataUsageAPI.get_profile_usage`. Not cached; the read is time-windowed.
+
+Wraps [`api.data_usage.get_profile_usage`](/reference/domains/data-usage/#get_profile_usage).
 
 ### get_unprofiled_data_usage_summary
+
+Get a summary of data usage for unprofiled devices.
 
 ```python
 async def get_unprofiled_data_usage_summary(
@@ -267,22 +330,30 @@ async def get_unprofiled_data_usage_summary(
     end: str,
     cadence: str,
     timezone: Optional[str] = None,
-    timeout: Optional[aiohttp.client.ClientTimeout] = None,
+    timeout: Optional[ClientTimeout] = None,
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get a summary of data usage for unprofiled devices - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `start` | `str` | Required | Window start, ISO 8601 timestamp. Keyword-only. |
+| `end` | `str` | Required | Window end, ISO 8601 timestamp. Keyword-only. |
+| `cadence` | `str` | Required | Bucket size for the returned series, `"daily"` or `"hourly"`. Keyword-only. |
+| `timezone` | `Optional[str]` | `None` | Optional IANA timezone name. Keyword-only. |
+| `timeout` | `Optional[ClientTimeout]` | `None` | Optional per-call `aiohttp.ClientTimeout` replacing the transport default (total 30 s, 10 s socket read) for this request only. Omitted from the request when `None`. Keyword-only. |
 
-Thin wrapper over `DataUsageAPI.get_unprofiled_summary`. Not
-cached; the read is time-windowed.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.data_usage.get_unprofiled_summary`](/reference/domains/data-usage/#get_unprofiled_summary)
+Thin wrapper over `DataUsageAPI.get_unprofiled_summary`. Not cached; the read is time-windowed.
+
+Wraps [`api.data_usage.get_unprofiled_summary`](/reference/domains/data-usage/#get_unprofiled_summary).
 
 ### get_unprofiled_devices_data_usage
+
+Get data usage for devices not assigned to a profile.
 
 ```python
 async def get_unprofiled_devices_data_usage(
@@ -292,22 +363,32 @@ async def get_unprofiled_devices_data_usage(
     end: str,
     cadence: Optional[str] = None,
     timezone: Optional[str] = None,
-    timeout: Optional[aiohttp.client.ClientTimeout] = None,
+    timeout: Optional[ClientTimeout] = None,
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get data usage for devices not assigned to a profile - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `start` | `str` | Required | Window start, ISO 8601 timestamp. Keyword-only. |
+| `end` | `str` | Required | Window end, ISO 8601 timestamp. Keyword-only. |
+| `cadence` | `Optional[str]` | `None` | Optional bucket size, `"daily"` or `"hourly"`. Omitted from the request when `None`. Keyword-only. |
+| `timezone` | `Optional[str]` | `None` | Optional IANA timezone name. Keyword-only. |
+| `timeout` | `Optional[ClientTimeout]` | `None` | Optional per-call `aiohttp.ClientTimeout` replacing the transport default (total 30 s, 10 s socket read) for this request only. Omitted from the request when `None`. Keyword-only. |
 
-Thin wrapper over `DataUsageAPI.get_unprofiled_devices`. Not
-cached; the read is time-windowed.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.data_usage.get_unprofiled_devices`](/reference/domains/data-usage/#get_unprofiled_devices)
+Thin wrapper over `DataUsageAPI.get_unprofiled_devices`. Not cached; the read is time-windowed.
+
+Wraps [`api.data_usage.get_unprofiled_devices`](/reference/domains/data-usage/#get_unprofiled_devices).
 
 ### set_data_usage_report_settings
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set the data usage report settings for a network.
 
 ```python
 async def set_data_usage_report_settings(
@@ -318,21 +399,16 @@ async def set_data_usage_report_settings(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.data_usage.set_report_settings` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `cadence` | `str` | Required | Report cadence, `"daily"` or `"hourly"`. Keyword-only. |
+| `notification_day` | `str` | Required | Day value for the report notification, as accepted by the API (forwarded unchanged; the SDK does not interpret or validate its format). Keyword-only. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. Keyword-only. |
 
-Set the data usage report settings for a network - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-Thin wrapper over `DataUsageAPI.set_report_settings`. See that
-method's docstring — this write is not live-verified and must be
-issued conditionally (read via `get_data_usage_report_settings`
-first, skip if unchanged) rather than unconditionally or in a retry
-loop.
+Thin wrapper over `DataUsageAPI.set_report_settings`. See that method's docstring — this write is not live-verified and must be issued conditionally (read via `get_data_usage_report_settings` first, skip if unchanged) rather than unconditionally or in a retry loop.
 
-**Wraps:** [`api.data_usage.set_report_settings`](/reference/domains/data-usage/#set_report_settings)
+Wraps [`api.data_usage.set_report_settings`](/reference/domains/data-usage/#set_report_settings).

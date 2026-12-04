@@ -1,30 +1,34 @@
 ---
 title: Low-level API
-description: When and how to use EeroAPI, the low-level eero-api client with 38 domain attributes, explicit network IDs and no cache, including argument order, sharing an aiohttp session and calling unwrapped endpoints.
+description: Use EeroAPI, the low-level eero-api client with 38 domain attributes, explicit network IDs, and no cache; learn its argument order, share an aiohttp session, and call endpoints that the SDK doesn't wrap.
 ---
 
-`EeroAPI` is the layer `EeroClient` is built on. It exposes the Eero cloud API as 38 **domain objects**, such as `api.networks`, `api.devices` and `api.dns`, and adds nothing on top: no cache, no preferred network, no auto-discovery.
+Use `EeroAPI` when you want every call to name its network explicitly, reach the API without a cache, or call an endpoint that the SDK doesn't wrap.
+
+`EeroAPI` is the layer that `EeroClient` is built on. It exposes the Eero cloud API as 38 _domain objects_, such as `api.networks`, `api.devices`, and `api.dns`, and adds nothing on top: no cache, no preferred network, and no automatic network discovery.
 
 ## When to use it
 
-Use `EeroClient` unless you have a reason not to. Choose `EeroAPI` when:
+Use `EeroClient` unless you have a specific reason not to. Choose `EeroAPI` in these cases:
 
-- you manage several networks and always know which one you mean, so a preferred network is only a source of mistakes
-- you run your own cache or scheduler and want every call to reach the API
-- you want the call structure to mirror the API's own resources
-- you need a domain method or transport feature that `EeroClient` does not wrap.
+- You manage several networks and always know which one you mean, so a preferred network only adds risk.
+- You run your own cache or scheduler and want every call to reach the API.
+- You want your code structure to match the API's own resources.
+- You need a domain method or transport feature that `EeroClient` doesn't wrap.
 
 | | `EeroClient` | `EeroAPI` |
 |---|---|---|
-| `network_id` | Optional: explicit, preferred, or auto-discovered | **Required** on every network-scoped call |
-| Read cache | Yes, `cache_timeout` seconds | No |
-| `get_networks()` | Merges owned and administered networks | Returns `/networks` exactly as sent |
+| `network_id` | Optional: explicit, preferred, or discovered automatically | **Required** on every network-scoped call |
+| Read cache | Yes, for `cache_timeout` seconds | No |
+| `get_networks()` | Merges owned and administered networks | Returns the `/networks` response exactly as sent |
 | Methods | Flat: `client.get_devices()` | Grouped: `api.devices.get_devices(...)` |
 | Responses | Raw JSON envelope | Raw JSON envelope |
 
-Both store credentials the same way, so a session saved by one is loaded by the other with the same `use_keyring` and `cookie_file` settings.
+Both clients store credentials the same way. With the same `use_keyring` and `cookie_file` settings, `EeroAPI` loads a session token that `EeroClient` saved, and the reverse.
 
 ## A first program
+
+Before you begin, log in once with `EeroClient`, as the [quick start](/getting-started/quick-start/) shows. The following program lists each network that the account owns and counts its eeros (access points):
 
 ```python title="low_level.py"
 import asyncio
@@ -53,53 +57,73 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-`api.networks.get_networks()` lists only the networks the account owns. Networks it administers through an invitation are on the account record, which you can read with [`api.account.get_account()`](/reference/domains/account/#get_account). `EeroClient.get_networks()` merges the two for you.
+`api.networks.get_networks()` lists only the networks that the account owns. The account record lists the networks that the account administers through an invitation; read it with [`api.account.get_account()`](/reference/domains/account/#get_account). `EeroClient.get_networks()` merges the two lists for you.
 
-`EeroAPI` has the same `login()`, `verify()` and `logout()` methods as `EeroClient`. The rest of the authentication API, such as `set_session_token()`, is on `api.auth`. See [Authentication](/configuration/authentication/).
+`EeroAPI` has the same `login()`, `verify()`, and `logout()` methods as `EeroClient`. The rest of the authentication API, such as `set_session_token()`, is on [`api.auth`](/reference/domains/auth/). For the login flow, see [Authentication](/configuration/authentication/).
 
 ## Domain attributes
 
-Each attribute is an object with the methods for one area of the API. A few of the 38:
+Each domain attribute is an object with the methods for one area of the API. Commonly used attributes include the following:
 
-| Attribute | Area |
-|---|---|
-| [`api.networks`](/reference/domains/networks/) | Networks, guest network, speed tests, reboot |
-| [`api.devices`](/reference/domains/devices/) | Devices |
-| [`api.eeros`](/reference/domains/eeros/) | Eero nodes |
-| [`api.profiles`](/reference/domains/profiles/) | Profiles |
-| [`api.schedule`](/reference/domains/schedule/) | Scheduled pauses |
-| [`api.dns`](/reference/domains/dns/) | DNS settings |
-| [`api.sqm`](/reference/domains/sqm/) | SQM |
-| [`api.security`](/reference/domains/security/) | Security and IPv6 toggles |
-| [`api.auth`](/reference/domains/auth/) | Authentication and the session token |
+- [`api.networks`](/reference/domains/networks/): networks, the guest network, speed tests, and network reboots.
+- [`api.devices`](/reference/domains/devices/): devices.
+- [`api.eeros`](/reference/domains/eeros/): eeros.
+- [`api.profiles`](/reference/domains/profiles/): profiles.
+- [`api.schedule`](/reference/domains/schedule/): scheduled pauses.
+- [`api.dns`](/reference/domains/dns/): DNS settings.
+- [`api.sqm`](/reference/domains/sqm/): Smart Queue Management (SQM).
+- [`api.security`](/reference/domains/security/): security and IPv6 toggles.
+- [`api.auth`](/reference/domains/auth/): authentication and the session token.
 
-The full list, with method counts, is in the [EeroAPI reference](/reference/eero-api/#domain-attributes). The attributes exist as soon as the object is constructed, but requests work only after entering it with `async with`.
+For all 38 attributes and their method counts, see [Domain attributes](/reference/eero-api/#domain-attributes). The attributes exist as soon as you construct the object, but requests work only after you enter it with `async with`.
 
 ## Argument order differs from `EeroClient`
 
-On a domain object, `network_id` is a **required** argument and usually comes **first**. On `EeroClient`, it is optional and, on setters, usually comes **after** the value. The same operation therefore looks different:
+On a domain object, `network_id` is a **required** argument and usually comes **first**. On `EeroClient`, `network_id` is optional and, on setters, usually comes **after** the value. For example, the same SQM write looks like this on each client:
 
-```python
-# EeroClient: the value first, network_id as a trailing keyword
-await client.set_sqm(True, network_id=network_id)
+- `EeroClient`: `await client.set_sqm(True, network_id=network_id)`
+- `EeroAPI`: `await api.sqm.set_sqm(network_id, True)`
 
-# EeroAPI: network_id first, then the value
-await api.sqm.set_sqm(network_id, True)
+The following program uses the `EeroAPI` order in a read-compare-write:
+
+```python title="sqm_low_level.py"
+import asyncio
+
+from eero import EeroAPI
+
+NETWORK_ID = "YOUR-NETWORK-ID"
+
+
+async def main() -> None:
+    async with EeroAPI() as api:
+        current = ((await api.sqm.get_sqm_settings(NETWORK_ID)).get("data") or {}).get("sqm")
+        if current is True:
+            print("SQM already on.")
+            return
+        await api.sqm.set_sqm(NETWORK_ID, True)  # network_id first, then the value
+
+
+asyncio.run(main())
 ```
 
-Use keyword arguments where the signature allows them, and check the [domain reference pages](/reference/eero-api/#domain-attributes) for the exact order. See also [`network_id` is required](/reference/eero-api/#network_id-is-required).
+Use keyword arguments where the signature allows them, and check the domain reference pages for the exact order. For details, see [`network_id` is required](/reference/eero-api/#network_id-is-required).
 
-Some domain methods take an optional keyword-only `parent=` argument: the envelope of the resource that owns the one you are addressing, such as a network envelope from `get_network()`. The SDK uses it to find the sub-resource's link without an extra request. You can always leave it out.
+Some domain methods take an optional keyword-only `parent=` argument: the response of the resource that owns the one you are addressing, such as a network response from `get_network()`. The SDK uses it to find the sub-resource's link without an extra request. You can always omit it.
 
-## Everything goes to the API
+## Every call goes to the API
 
-`EeroAPI` has no cache, so every call is a request. Keep the rate limit in mind: fetch a list once and reuse it rather than calling it in a loop. See [Rate limits](/guides/error-handling/#rate-limits).
+`EeroAPI` has no cache, so every call sends a request. To stay under the rate limit, fetch a list once and reuse it instead of fetching it in a loop. For details, see [Rate limits](/guides/error-handling/#rate-limits).
 
-The same write rules apply as with `EeroClient`. DNS and DHCP writes restart every eero, several other settings writes may, and a 200 means accepted, not applied. See [Network settings](/guides/network-settings/).
+The write rules for `EeroClient` apply here too:
 
-## Sharing an HTTP session
+- DNS and DHCP writes restart every eero, and several other settings writes might.
+- HTTP 200 means that the API accepted the request, not that the change applied.
 
-Like `EeroClient`, `EeroAPI` creates and closes its own `aiohttp.ClientSession` by default. Pass your own to share a connection pool. The SDK never closes a session you pass in.
+For details, see [Network settings](/guides/network-settings/).
+
+## Share an HTTP session
+
+Like `EeroClient`, `EeroAPI` creates and closes its own `aiohttp.ClientSession` by default. To share a connection pool, pass your own session. The SDK never closes a session that you pass in.
 
 ```python title="shared_session_api.py"
 import asyncio
@@ -120,11 +144,11 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-The session token is never written to the session's cookie jar, so your other requests on the same session do not carry it.
+The SDK never writes the session token to the session's cookie jar, so your other requests on the same session don't carry it.
 
 ## Calling an endpoint the SDK does not wrap
 
-Every domain object inherits transport methods: `get()`, `post()`, `put()` and `delete()`. They are escape hatches for an endpoint that has no domain method yet. Prefer a domain method whenever one exists.
+Every domain object inherits four transport methods: `get()`, `post()`, `put()`, and `delete()`. Use them only for an endpoint that has no domain method yet. When a domain method exists, use the domain method.
 
 ```python title="raw_get.py"
 import asyncio
@@ -150,15 +174,21 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-How the transport methods behave:
+The transport methods behave as follows:
 
-- A relative URL resolves against the API base. An absolute HTTPS URL is used as given.
-- The session token is **not** attached automatically. Pass `auth_token=`. The SDK sends it only to the Eero API host and withholds it from any other host.
-- Other keyword arguments go to `aiohttp`, for example `params=`, `json=` and `timeout=`. You cannot set credential headers yourself, and redirects are never followed.
-- Responses and errors work as for domain methods: you get the raw envelope, and errors raise the usual [exceptions](/guides/error-handling/).
+- **URLs:** a relative URL resolves against the API base URL. The SDK uses an absolute URL as given.
+- **Session token:** the SDK doesn't attach the session token automatically. Pass it as `auth_token=`; get it with [`api.auth.get_auth_token()`](/reference/domains/auth/#get_auth_token). The SDK sends the token only to the Eero API host and withholds it from any other host.
+- **Other arguments:** the SDK passes other keyword arguments to `aiohttp`, such as `params=`, `json=`, and `timeout=`. A `headers=` value that sets `X-User-Token`, `Cookie`, or `Authorization`, or `allow_redirects=True`, raises `EeroValidationException`. The SDK never follows redirects.
+- **Responses and errors:** these work as they do for domain methods. You get the raw envelope, and errors raise the usual [exceptions](/guides/error-handling/).
 
-The full rules are under [Inherited transport methods](/reference/eero-api/#inherited-transport-methods).
+For the full rules, see [Inherited transport methods](/reference/eero-api/#inherited-transport-methods).
 
-:::caution
-A raw `put()` or `post()` gets none of the safeguards of the domain methods: no argument validation, no write warning, and no knowledge of whether the endpoint restarts the mesh. The API also accepts unknown fields with a 200 and ignores them. Always read back after a raw write.
+:::caution[Raw writes have no safeguards]
+A raw `put()` or `post()` gets none of the safeguards of the domain methods: no argument validation, no write warning, and no knowledge of whether the endpoint restarts the mesh. The API also accepts unknown fields with HTTP 200 and ignores them. Always read the value back after a raw write.
 :::
+
+## Related
+
+- [`EeroAPI` reference](/reference/eero-api/): the constructor, own members, and every domain attribute.
+- [Network targeting and caching](/guides/targeting-and-caching/): what `EeroClient` adds on top of `EeroAPI`.
+- [Raw response format](/reference/raw-responses/): the envelope that every method returns.

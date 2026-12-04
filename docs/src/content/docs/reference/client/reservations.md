@@ -1,24 +1,28 @@
 ---
 title: "DHCP reservations"
-description: "EeroClient methods for DHCP reservations (api.reservations): signatures, parameters, return values and side effects."
+description: "EeroClient methods that list, create, update, and delete DHCP reservations, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 26
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.reservations`](/reference/domains/reservations/).
+These are `EeroClient` methods that wrap [`api.reservations`](/reference/domains/reservations/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` |
-|---|---|---|
-| [`create_reservation`](#create_reservation) | Create a DHCP reservation | explicit or preferred |
-| [`delete_reservation`](#delete_reservation) | Delete a DHCP reservation | explicit or preferred |
-| [`get_reservations`](#get_reservations) | Get DHCP reservations | explicit or preferred |
-| [`update_reservation`](#update_reservation) | Update a DHCP reservation | explicit or preferred |
+| Method | Description |
+|---|---|
+| [`create_reservation`](#create_reservation) | Create a DHCP reservation. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`delete_reservation`](#delete_reservation) | Delete a DHCP reservation. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`get_reservations`](#get_reservations) | Get DHCP reservations. |
+| [`update_reservation`](#update_reservation) | Update a DHCP reservation. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### create_reservation
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Create a DHCP reservation.
 
 ```python
 async def create_reservation(
@@ -27,19 +31,22 @@ async def create_reservation(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.reservations.create_reservation` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `reservation_data` | `Dict[str, Any]` | Required | Reservation body, passed through unchanged. The API's declared fields are `description`, `ip`, `mac`, `public_static_ip`. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Create a DHCP reservation - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.reservations.create_reservation`](/reference/domains/reservations/#create_reservation)
+Wraps [`api.reservations.create_reservation`](/reference/domains/reservations/#create_reservation).
 
 ### delete_reservation
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Delete a DHCP reservation.
 
 ```python
 async def delete_reservation(
@@ -50,33 +57,41 @@ async def delete_reservation(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.reservations.delete_reservation` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `reservation_id` | `str` | Required | ID of the reservation. |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `delete_forwards` | `Optional[bool]` | `None` | When supplied, sent as the query parameter `delete_forwards=true`/`false` to control whether port forwards referencing this reservation's IP are also deleted. Omitted from the request when `None`. Keyword-only. |
 
-Delete a DHCP reservation - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.reservations.delete_reservation`](/reference/domains/reservations/#delete_reservation)
+Wraps [`api.reservations.delete_reservation`](/reference/domains/reservations/#delete_reservation).
 
 ### get_reservations
+
+Get DHCP reservations.
 
 ```python
 async def get_reservations(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get DHCP reservations - returns raw Eero API response.
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.reservations.get_reservations`](/reference/domains/reservations/#get_reservations)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.reservations.get_reservations`](/reference/domains/reservations/#get_reservations).
 
 ### update_reservation
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Update a DHCP reservation.
 
 ```python
 async def update_reservation(
@@ -86,14 +101,14 @@ async def update_reservation(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.reservations.update_reservation` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `reservation_id` | `str` | Required | ID of the reservation. |
+| `reservation_data` | `Dict[str, Any]` | Required | — |
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-Update a DHCP reservation - returns raw Eero API response.
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.reservations.update_reservation`](/reference/domains/reservations/#update_reservation)
+Wraps [`api.reservations.update_reservation`](/reference/domains/reservations/#update_reservation).

@@ -1,36 +1,44 @@
 ---
 title: "WPA3"
-description: "EeroClient methods for WPA3 (api.wpa3): signatures, parameters, return values and side effects."
+description: "EeroClient methods that read and set per-band WPA3 settings, with signatures, parameters, return values, and side effects."
 sidebar:
   order: 37
 ---
 
-These are `EeroClient` methods. Every method returns the raw JSON envelope from the Eero Cloud API, unmodified. Methods that take `network_id` resolve it per the rules on [Network targeting and caching](/guides/targeting-and-caching/): an explicit argument wins, then the preferred network; only the methods marked *auto-discover* fall back to the first network of the account. Each entry links to the method it wraps; the domain class is documented on [`api.wpa3`](/reference/domains/wpa3/).
+These are `EeroClient` methods that wrap [`api.wpa3`](/reference/domains/wpa3/). Methods that take `network_id` resolve it as described in [Network targeting and caching](/guides/targeting-and-caching/).
 
 ## Methods
 
-| Method | Summary | `network_id` |
-|---|---|---|
-| [`get_wpa3_per_band`](#get_wpa3_per_band) | Get WPA3 mode per band (verified read) | explicit or preferred |
-| [`set_wpa3_per_band`](#set_wpa3_per_band) | Set WPA3 mode per band (unverified; may reboot the mesh) | explicit or preferred |
+| Method | Description |
+|---|---|
+| [`get_wpa3_per_band`](#get_wpa3_per_band) | Get WPA3 mode per band (verified read). |
+| [`set_wpa3_per_band`](#set_wpa3_per_band) | Set WPA3 mode per band. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 
 ## Reference
 
 ### get_wpa3_per_band
 
+Get WPA3 mode per band (verified read).
+
 ```python
 async def get_wpa3_per_band(network_id: Optional[str] = None) -> Dict[str, Any]: ...
 ```
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-:::
+**Parameters**
 
-Get WPA3 mode per band - returns raw Eero API response (verified read).
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
 
-**Wraps:** [`api.wpa3.get_wpa3_per_band`](/reference/domains/wpa3/#get_wpa3_per_band)
+**Returns:** `Dict[str, Any]`: the raw API response.
+
+Wraps [`api.wpa3.get_wpa3_per_band`](/reference/domains/wpa3/#get_wpa3_per_band).
 
 ### set_wpa3_per_band
+
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+
+Set WPA3 mode per band.
 
 ```python
 async def set_wpa3_per_band(
@@ -41,15 +49,14 @@ async def set_wpa3_per_band(
 ) -> Dict[str, Any]: ...
 ```
 
-:::note[Logs a WARNING]
-The wrapped `api.wpa3.set_wpa3_per_band` call logs one `WARNING` before sending the request ("Issuing write (…): its side effects have not been fully characterised against a live network …"). Read the current state first, skip the write when it already matches, and never retry a failed write in a loop.
-:::
+**Parameters**
 
-:::note[Network and cache]
-- `network_id`: the explicit argument, else the preferred network. **No auto-discovery**: raises `EeroException` when neither is set.
-- Invalidates the related cached sections after the call.
-:::
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `network_id` | `Optional[str]` | `None` | ID of the network. `None` uses the preferred network. |
+| `band_2_4_ghz` | `Optional[str]` | `None` | The 2.4GHz band's WPA3 mode. Omitted from the request when `None`. Keyword-only. |
+| `band_5_ghz` | `Optional[str]` | `None` | The 5GHz band's WPA3 mode. Omitted from the request when `None`. Keyword-only. |
 
-Set WPA3 mode per band - raw response (unverified; may reboot the mesh).
+**Returns:** `Dict[str, Any]`: the raw API response.
 
-**Wraps:** [`api.wpa3.set_wpa3_per_band`](/reference/domains/wpa3/#set_wpa3_per_band)
+Wraps [`api.wpa3.set_wpa3_per_band`](/reference/domains/wpa3/#set_wpa3_per_band).

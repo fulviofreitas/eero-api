@@ -1,0 +1,284 @@
+---
+/*
+ * Hero override: dark-first developer-tool hero with a terminal-style code
+ * panel. Renders the code panel only on the home page; other splash pages
+ * (for example, 404) get the same typography without it.
+ * Zero client-side JavaScript.
+ */
+import { Code, LinkButton } from '@astrojs/starlight/components';
+
+// Starlight's page-title anchor id (used by the "Overview" TOC link).
+const PAGE_TITLE_ID = '_top';
+
+const route = Astro.locals.starlightRoute;
+const { data } = route.entry;
+const { title = data.title, tagline, actions = [] } = data.hero || {};
+const isHome = route.id === '' || route.id === 'index';
+
+const example = `import asyncio
+from eero import EeroClient
+
+async def main():
+    async with EeroClient() as client:
+        if not client.is_authenticated:
+            await client.login("you@example.com")
+            await client.verify(input("Code: "))
+        response = await client.get_networks()
+        for network in response.get("data", {}).get("networks", []):
+            print(network.get("name"))
+
+asyncio.run(main())`;
+---
+
+<section class:list={['ea-hero', 'not-content', { 'ea-hero--home': isHome }]}>
+	<div class="ea-hero__bg" aria-hidden="true"></div>
+	<div class="ea-hero__copy">
+		{isHome && (
+			<p class="ea-hero__eyebrow">
+				<span class="ea-hero__dot" aria-hidden="true"></span>
+				Python 3.12+ <span aria-hidden="true">·</span> asyncio <span aria-hidden="true">·</span> unofficial SDK
+			</p>
+		)}
+		<h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
+		{tagline && <p class="ea-hero__tagline" set:html={tagline} />}
+		{actions.length > 0 && (
+			<div class="ea-hero__actions">
+				{actions.map(({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => (
+					<LinkButton {href} {variant} icon={icon?.name} class:list={[className]} {...attrs}>
+						{text}
+						{icon?.html && <Fragment set:html={icon.html} />}
+					</LinkButton>
+				))}
+			</div>
+		)}
+	</div>
+	{isHome && (
+		<figure class="ea-term" aria-label="Example: list your networks">
+			<div class="ea-term__bar">
+				<span class="ea-term__lights" aria-hidden="true"><i></i><i></i><i></i></span>
+				<span class="ea-term__title">list_networks.py</span>
+			</div>
+			<div class="ea-term__body">
+				<Code code={example} lang="python" frame="none" />
+			</div>
+			<figcaption class="ea-term__out">
+				<span class="ea-term__prompt" aria-hidden="true">$</span>
+				<span>python list_networks.py</span>
+			</figcaption>
+		</figure>
+	)}
+</section>
+
+<style>
+	.ea-hero {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2.5rem;
+		align-items: center;
+		padding-block: 2.5rem 1.5rem;
+		isolation: isolate;
+	}
+
+	.ea-hero__bg {
+		position: absolute;
+		inset: -6rem calc(50% - 50vw) 0;
+		z-index: -1;
+		pointer-events: none;
+		background:
+			radial-gradient(40rem 22rem at 28% 18%, var(--ea-glow), transparent 70%),
+			radial-gradient(30rem 20rem at 78% 40%, color-mix(in srgb, var(--ea-accent-2) 12%, transparent), transparent 70%);
+		mask-image: linear-gradient(to bottom, #000 55%, transparent);
+	}
+
+	.ea-hero__bg::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background-image:
+			linear-gradient(to right, var(--ea-border) 1px, transparent 1px),
+			linear-gradient(to bottom, var(--ea-border) 1px, transparent 1px);
+		background-size: 44px 44px;
+		opacity: 0.55;
+		mask-image: radial-gradient(ellipse 60% 70% at 40% 30%, #000 20%, transparent 75%);
+	}
+
+	.ea-hero__copy {
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+		min-width: 0;
+	}
+
+	.ea-hero__eyebrow {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		align-self: flex-start;
+		margin: 0;
+		padding: 0.3rem 0.8rem;
+		border: 1px solid var(--ea-border-strong);
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--ea-surface) 80%, transparent);
+		font-family: var(--__sl-font-mono);
+		font-size: 0.75rem;
+		color: var(--sl-color-gray-2);
+	}
+
+	.ea-hero__dot {
+		width: 0.45rem;
+		height: 0.45rem;
+		border-radius: 50%;
+		background: var(--sl-color-accent);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--sl-color-accent) 25%, transparent);
+	}
+
+	h1 {
+		margin: 0;
+		font-family: var(--ea-font-display);
+		font-size: clamp(2.25rem, 1.2rem + 3.6vw, 3.6rem);
+		font-weight: 700;
+		line-height: 1.05;
+		letter-spacing: -0.035em;
+		color: var(--sl-color-white);
+		text-wrap: balance;
+	}
+
+	h1 :global(.ea-grad) {
+		background: var(--ea-gradient);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+
+	.ea-hero__tagline {
+		margin: 0;
+		max-width: 38rem;
+		font-size: clamp(1rem, 0.95rem + 0.3vw, 1.125rem);
+		line-height: 1.65;
+		color: var(--sl-color-gray-2);
+		text-wrap: pretty;
+	}
+
+	.ea-hero__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		margin-top: 0.5rem;
+	}
+
+	.ea-hero__actions :global(.sl-link-button) {
+		margin: 0;
+		padding: 0.65rem 1.15rem;
+		font-size: 0.9375rem;
+	}
+
+	.ea-hero__actions :global(.sl-link-button.secondary) {
+		border-color: var(--ea-border-strong);
+		background: color-mix(in srgb, var(--ea-surface) 85%, transparent);
+		color: var(--sl-color-white);
+	}
+
+	.ea-hero__actions :global(.sl-link-button.secondary:hover) {
+		border-color: var(--sl-color-accent);
+	}
+
+	.ea-hero__actions :global(.sl-link-button.minimal) {
+		padding-inline: 0.5rem;
+		color: var(--sl-color-gray-2);
+	}
+
+	.ea-hero__actions :global(.sl-link-button.minimal:hover) {
+		color: var(--sl-color-white);
+	}
+
+	/* ------------------------------------------------------ terminal */
+	.ea-term {
+		margin: 0;
+		min-width: 0;
+		border: 1px solid var(--ea-border-strong);
+		border-radius: 0.9rem;
+		background: var(--ea-surface-2);
+		overflow: hidden;
+		box-shadow:
+			0 0 0 1px color-mix(in srgb, var(--sl-color-accent) 8%, transparent),
+			0 24px 60px -24px rgba(0, 0, 0, 0.55),
+			0 0 80px -30px var(--ea-glow);
+	}
+
+	:global(:root[data-theme='light']) .ea-term {
+		box-shadow: 0 24px 50px -28px rgba(15, 23, 42, 0.28);
+	}
+
+	.ea-term__bar {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.6rem 0.9rem;
+		border-bottom: 1px solid var(--ea-border);
+		background: color-mix(in srgb, var(--sl-color-gray-6) 70%, var(--ea-surface-2));
+	}
+
+	.ea-term__lights {
+		display: inline-flex;
+		gap: 0.4rem;
+	}
+
+	.ea-term__lights i {
+		width: 0.65rem;
+		height: 0.65rem;
+		border-radius: 50%;
+		background: var(--sl-color-gray-5);
+	}
+
+	.ea-term__title {
+		font-family: var(--__sl-font-mono);
+		font-size: 0.75rem;
+		color: var(--sl-color-gray-3);
+	}
+
+	.ea-term__body :global(.expressive-code) {
+		margin: 0;
+	}
+
+	.ea-term__body :global(.expressive-code pre) {
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		font-size: 0.78rem;
+	}
+
+	.ea-term__body :global(.expressive-code .frame) {
+		box-shadow: none;
+		border: 0;
+	}
+
+	.ea-term__out {
+		display: flex;
+		gap: 0.6rem;
+		padding: 0.6rem 1rem;
+		border-top: 1px dashed var(--ea-border);
+		font-family: var(--__sl-font-mono);
+		font-size: 0.75rem;
+		color: var(--sl-color-gray-3);
+	}
+
+	.ea-term__prompt {
+		color: var(--sl-color-accent);
+		font-weight: 700;
+	}
+
+	@media (min-width: 64rem) {
+		.ea-hero--home {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+			gap: 3rem;
+			padding-block: 4.5rem 3rem;
+		}
+	}
+
+	@media (min-width: 50rem) and (max-width: 63.99rem) {
+		.ea-hero {
+			padding-block: 3.5rem 2rem;
+		}
+	}
+</style>
