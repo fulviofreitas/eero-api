@@ -14,7 +14,7 @@
 _A modern, async-first Python SDK for the Eero mesh WiFi API._  
 _Raw JSON responses, system keyring integration, and smart caching._
 
-[Get Started](#-quick-start) · [Documentation](#-docs) · [Ecosystem](#-ecosystem) · [License](#-license)
+[Get Started](#-quick-start) · [Documentation](https://eero-api-docs.pages.dev/) · [Ecosystem](#-ecosystem) · [License](#-license)
 
 </div>
 
@@ -73,6 +73,8 @@ All API methods return the exact JSON from Eero's API:
 ```
 
 ## 📚 Docs
+
+**📘 Documentation site: [eero-api-docs.pages.dev](https://eero-api-docs.pages.dev/)** — guides, configuration and the full API reference.
 
 | Guide | What's inside |
 |-------|---------------|

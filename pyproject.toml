@@ -83,10 +83,13 @@ eero = ["py.typed"]
 [tool.black]
 line-length = 100
 target-version = ["py312"]
+# docs/ is the Node (Starlight) documentation site, not Python
+extend-exclude = "^/docs/"
 
 [tool.isort]
 profile = "black"
 line_length = 100
+extend_skip = ["docs"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -96,10 +99,12 @@ ignore_missing_imports = true
 check_untyped_defs = false
 disallow_untyped_defs = false
 no_implicit_optional = false
+exclude = ["^docs/"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["docs"]
 
 [tool.ruff.lint]
 select = ["E", "F", "B", "W", "I"]

@@ -1,0 +1,84 @@
+---
+title: eero-api
+description: An unofficial async Python SDK for the Eero mesh Wi-Fi cloud API. Log in with a one-time code, read networks, eeros and devices as raw JSON, and change settings safely.
+template: splash
+hero:
+  tagline: An async Python SDK for Eero mesh Wi-Fi networks. Raw JSON responses, OS keyring credential storage and a built-in read cache.
+  actions:
+    - text: Quick start
+      link: /getting-started/quick-start/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/fulviofreitas/eero-api
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+## Why eero-api
+
+<CardGrid stagger>
+	<Card title="Async from the ground up" icon="rocket">
+		Every network call is a coroutine built on `aiohttp`. Use it from `asyncio`
+		applications, from a notebook with top-level `await`, or from plain scripts
+		with `asyncio.run()`.
+	</Card>
+	<Card title="Raw JSON, nothing hidden" icon="document">
+		Methods return the cloud API's own `meta` and `data` envelope, unchanged.
+		There are no model classes to fall out of date when the API adds a field.
+	</Card>
+	<Card title="Credentials kept safe" icon="approve-check">
+		The session token is saved to the OS keyring by default, or to a `0600`
+		file you choose. Most of the SDK's loggers redact tokens, emails, phone
+		numbers and MAC addresses.
+	</Card>
+	<Card title="Cache and network targeting" icon="setting">
+		`EeroClient` caches common reads for 60 seconds and remembers a preferred
+		network, so most calls need no IDs at all.
+	</Card>
+</CardGrid>
+
+## Install
+
+```bash
+pip install eero-api
+```
+
+eero-api needs Python 3.12 or later. See [Installation](/installation/) for `uv`, source installs and headless keyring setups.
+
+## A first script
+
+```python title="hello_eero.py"
+import asyncio
+
+from eero import EeroClient
+
+
+async def main() -> None:
+    async with EeroClient() as client:
+        if not client.is_authenticated:
+            await client.login("you@example.com")
+            await client.verify(input("Verification code: "))
+
+        response = await client.get_networks()
+        print(response["data"])
+
+
+asyncio.run(main())
+```
+
+The first run sends a one-time code to your email address and saves the session to your keyring. Later runs reuse that session and skip the login. The [Quick start](/getting-started/quick-start/) walks through this step by step.
+
+## Where to go next
+
+<CardGrid>
+	<LinkCard title="Introduction" href="/getting-started/introduction/" description="What the SDK is, how it is designed and which entry point to use." />
+	<LinkCard title="Authentication" href="/configuration/authentication/" description="The one-time-code login, session reuse and non-interactive tokens." />
+	<LinkCard title="Network settings" href="/guides/network-settings/" description="DNS, SQM, guest network and security toggles, and which writes reboot the mesh." />
+	<LinkCard title="API reference" href="/reference/overview/" description="Every public class, method and exception in version 8.5.3." />
+</CardGrid>
+
+:::caution[Unofficial project]
+eero-api is an unofficial project. It is not affiliated with or endorsed by Eero. The cloud API it talks to is undocumented and can change without notice, so pin the version you depend on.
+:::

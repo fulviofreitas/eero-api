@@ -1,0 +1,129 @@
+---
+title: Installing eero-api
+description: Install eero-api with pip, uv or from source, check the installation, and set up credential storage on headless Linux, containers and CI where no OS keyring is available.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+## Requirements
+
+- **Python 3.12 or later.** The package declares support for 3.12, 3.13 and 3.14.
+- **Runtime dependencies**, installed automatically: `aiohttp>=3.9.1`, `keyring>=23.0.0` and `pydantic>=2.0.0`.
+- **An Eero account** that owns or administers the network, with an email address or phone number that can receive a one-time code.
+
+## Install
+
+<Tabs syncKey="installer">
+	<TabItem label="pip">
+
+```bash
+pip install eero-api
+```
+
+To pin the version these docs describe:
+
+```bash
+pip install "eero-api==8.5.3"
+```
+
+	</TabItem>
+	<TabItem label="uv">
+
+Add it to a `uv`-managed project:
+
+```bash
+uv add eero-api
+```
+
+Or install it into the current environment:
+
+```bash
+uv pip install eero-api
+```
+
+	</TabItem>
+	<TabItem label="From source">
+
+```bash
+git clone https://github.com/fulviofreitas/eero-api.git
+cd eero-api
+pip install -e ".[dev]"
+```
+
+With `uv`, the equivalent is `uv sync --extra dev`. An editable install picks up your changes to `src/eero/` without reinstalling.
+
+	</TabItem>
+</Tabs>
+
+### Optional extras
+
+The package has one extra, `dev`. It holds the development and test tooling, and you do not need it to use the SDK:
+
+| Purpose | Packages |
+|---|---|
+| Testing | `pytest`, `pytest-asyncio`, `pytest-cov` |
+| Formatting and linting | `black`, `isort`, `ruff` |
+| Type checking | `mypy` |
+| Test helpers | `rich`, `click` |
+| Commit messages | `commitizen` |
+
+## Check the installation
+
+```bash
+python -c "import eero; print(eero.__version__)"
+```
+
+This prints the installed version, for example `8.5.3`. The import name is `eero`, not `eero_api`.
+
+## Credential storage on headless machines
+
+By default the SDK stores the session token in the OS keyring through the [`keyring`](https://pypi.org/project/keyring/) package. That uses the macOS Keychain, the Windows Credential Locker, or the Secret Service (GNOME Keyring, KWallet) on Linux desktops.
+
+Headless Linux servers, containers and CI runners usually have no keyring service. The SDK does not fail in that case: login still works, but the session is kept only for the life of the process. A save that no backend retained logs a `WARNING` and sets `client.credentials_persisted` to `False`. The next run asks for a new code.
+
+On those machines, give the client a credential file:
+
+```python title="headless.py"
+import asyncio
+
+from eero import EeroClient
+
+
+async def main() -> None:
+    # Skip the keyring entirely and store the token in a 0600 JSON file.
+    async with EeroClient(use_keyring=False, cookie_file="~/.config/eero/session.json") as client:
+        print("authenticated:", client.is_authenticated)
+
+
+asyncio.run(main())
+```
+
+- The path is expanded (`~`) and made absolute. The parent directory is created if needed, and the file is written with mode `0600`.
+- In a container, put the file on a mounted volume so it survives restarts.
+- With `use_keyring=True` (the default) **and** a `cookie_file`, the keyring is tried first and the file is the fallback. This also works on machines where the keyring silently does nothing.
+
+:::caution[`use_keyring=False` without a file]
+`EeroClient(use_keyring=False)` with no `cookie_file` keeps the token in memory only. No error or warning tells you. This is useful in tests and for short-lived jobs that seed a token every run, and surprising everywhere else.
+:::
+
+[Session persistence](/configuration/session-persistence/) explains every storage combination in detail.
+
+## macOS: "operation not permitted" when activating a virtualenv
+
+If activating a virtual environment fails with an error like this:
+
+```text
+(eval):source:1: operation not permitted: venv/bin/activate
+```
+
+macOS has put quarantine attributes on the downloaded files. Clear them:
+
+```bash
+xattr -cr venv
+```
+
+`uv` manages its own environments and does not run into this.
+
+## Next steps
+
+Continue with the [Quick start](/getting-started/quick-start/) to log in and make your first calls.
