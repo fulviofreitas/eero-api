@@ -1,7 +1,7 @@
 name: 🐍 Issue Report
 description: Tell us what's going wrong (or what you'd love to see)
 title: "[<TYPE>]: <short description>"
-labels: ["triage"]
+labels: ["status:needs-triage"]
 body:
   - type: markdown
     attributes:
