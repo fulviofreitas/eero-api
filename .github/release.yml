@@ -10,7 +10,7 @@ changelog:
   exclude:
     labels:
       - skip-changelog
-      - documentation
+      - type:docs
       - dependencies
     authors:
       - github-actions[bot]
@@ -28,12 +28,12 @@ changelog:
     - title: "✨ Features"
       labels:
         - feature
-        - enhancement
+        - type:feature
         - feat
 
     - title: "🐛 Bug Fixes"
       labels:
-        - bug
+        - type:bug
         - fix
         - bugfix
         - hotfix
@@ -51,7 +51,7 @@ changelog:
 
     - title: "📚 Documentation"
       labels:
-        - documentation
+        - type:docs
         - docs
 
     - title: "🧪 Testing"
