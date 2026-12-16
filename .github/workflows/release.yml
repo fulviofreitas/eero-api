@@ -90,7 +90,7 @@ jobs:
 
       - name: 🚀 Run semantic-release
         id: release
-        uses: fulviofreitas/workflow-arsenal/.github/actions/semantic-release@6cd3fe0adc3d6fc196ebd3819005786f60f75e6a # v1.0.1
+        uses: fulviofreitas/workflow-arsenal/.github/actions/semantic-release@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           dry-run: ${{ github.event.inputs.dry_run || 'false' }}
@@ -253,7 +253,7 @@ jobs:
           persist-credentials: false
 
       - name: 🔔 Notify ${{ matrix.repo }}
-        uses: fulviofreitas/workflow-arsenal/.github/actions/notify-downstream@6cd3fe0adc3d6fc196ebd3819005786f60f75e6a # v1.0.1
+        uses: fulviofreitas/workflow-arsenal/.github/actions/notify-downstream@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
         with:
           app-id: ${{ secrets.RENOVATE_APP_ID }}
           app-private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
