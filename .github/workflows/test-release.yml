@@ -115,7 +115,7 @@ jobs:
           grep "^version" pyproject.toml
 
       - name: 📦 Publish to TestPyPI
-        uses: fulviofreitas/workflow-arsenal/.github/actions/pypi-publish@6cd3fe0adc3d6fc196ebd3819005786f60f75e6a # v1.0.1
+        uses: fulviofreitas/workflow-arsenal/.github/actions/pypi-publish@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
         with:
           version: ${{ steps.version.outputs.version }}
           repository-url: https://test.pypi.org/legacy/
