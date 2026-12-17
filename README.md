@@ -122,6 +122,6 @@ Building something on top of `eero-api`? Open a PR to list your project here.
 
 ## 📊 Repository Metrics
 
-![Repository Metrics](./metrics.repository.svg)
+![Repository Metrics](https://raw.githubusercontent.com/fulviofreitas/eero-api/metrics/metrics.repository.svg)
 
 </div>
