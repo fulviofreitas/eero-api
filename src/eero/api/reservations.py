@@ -17,10 +17,12 @@ from ..logging import get_secure_logger
 from ._params import resolve_nested_url
 from ._writes import as_envelope, warn_uncharacterised_write
 from .auth import AuthAPI
-from .base import AuthenticatedAPI
-from .links import self_url, sub_resource_url
+from .base import AuthenticatedAPI, id_from_url
+from .links import require_family_path, self_url, sub_resource_url
 
 _LOGGER = get_secure_logger(__name__)
+
+_RESERVATION_FAMILY = "networks/{id}/reservations/{id}"
 
 
 def _resolve_reservation_url(reservation: Any, network: Optional[str] = None) -> str:
@@ -39,14 +41,21 @@ def _resolve_reservation_url(reservation: Any, network: Optional[str] = None) ->
 
     Raises:
         EeroValidationException: If ``reservation`` is a mapping with no
-            resolvable ``url`` field, a bare ID given without ``network``,
-            or neither a string nor a mapping.
+            resolvable ``url`` field, a path/URL or envelope that is not a
+            reservation under ``networks/{id}/reservations/{id}`` (or does
+            not match ``network`` when supplied), a bare ID given without
+            ``network``, or neither a string nor a mapping.
     """
     if isinstance(reservation, Mapping):
         envelope = as_envelope(reservation)
         url = self_url(envelope) if envelope is not None else None
         if url is None:
             raise EeroValidationException("reservation", "envelope has no resolvable 'url' field")
+        network_in_url = require_family_path(url, _RESERVATION_FAMILY, field="reservation")[0]
+        if network is not None and network != "":
+            expected_network = id_from_url(network)
+            if network_in_url != expected_network:
+                raise EeroValidationException("reservation", "must belong to the addressed network")
         return url
     if isinstance(reservation, str):
         if reservation.startswith(("http://", "https://", "/")):
