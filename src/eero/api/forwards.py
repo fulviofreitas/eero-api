@@ -17,10 +17,12 @@ from ..logging import get_secure_logger
 from ._params import resolve_nested_url
 from ._writes import as_envelope, warn_uncharacterised_write
 from .auth import AuthAPI
-from .base import AuthenticatedAPI
-from .links import rewrite_version, self_url, sub_resource_url
+from .base import AuthenticatedAPI, id_from_url
+from .links import require_family_path, rewrite_version, self_url, sub_resource_url
 
 _LOGGER = get_secure_logger(__name__)
+
+_FORWARD_FAMILY = "networks/{id}/forwards/{id}"
 
 
 def _resolve_forward_url(forward: Any, network: Optional[str] = None) -> str:
@@ -38,7 +40,9 @@ def _resolve_forward_url(forward: Any, network: Optional[str] = None) -> str:
 
     Raises:
         EeroValidationException: If ``forward`` is a mapping with no
-            resolvable ``url`` field, a bare ID given without ``network``,
+            resolvable ``url`` field, a path/URL or envelope that is not a
+            forward under ``networks/{id}/forwards/{id}`` (or does not match
+            ``network`` when supplied), a bare ID given without ``network``,
             or neither a string nor a mapping.
     """
     if isinstance(forward, Mapping):
@@ -46,6 +50,11 @@ def _resolve_forward_url(forward: Any, network: Optional[str] = None) -> str:
         url = self_url(envelope) if envelope is not None else None
         if url is None:
             raise EeroValidationException("forward", "envelope has no resolvable 'url' field")
+        network_in_url = require_family_path(url, _FORWARD_FAMILY, field="forward")[0]
+        if network is not None and network != "":
+            expected_network = id_from_url(network)
+            if network_in_url != expected_network:
+                raise EeroValidationException("forward", "must belong to the addressed network")
         return url
     if isinstance(forward, str):
         if forward.startswith(("http://", "https://", "/")):
