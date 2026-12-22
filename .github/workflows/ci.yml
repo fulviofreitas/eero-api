@@ -83,7 +83,7 @@ jobs:
           fetch-depth: 0
 
       - name: 📝 Validate commits
-        uses: fulviofreitas/workflow-arsenal/.github/actions/commitlint@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
+        uses: fulviofreitas/workflow-arsenal/.github/actions/commitlint@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           from-sha: ${{ github.event.pull_request.base.sha }}
           to-sha: ${{ github.event.pull_request.head.sha }}
@@ -105,13 +105,13 @@ jobs:
           persist-credentials: false
 
       - name: 🐍 Setup Python
-        uses: fulviofreitas/workflow-arsenal/.github/actions/setup-python@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
+        uses: fulviofreitas/workflow-arsenal/.github/actions/setup-python@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           install-dev: "false"
 
       - name: 🧹 Run Python lint
-        uses: fulviofreitas/workflow-arsenal/.github/actions/python-lint@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
+        uses: fulviofreitas/workflow-arsenal/.github/actions/python-lint@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           src-path: "src/"
           tests-path: "tests/"
@@ -132,12 +132,12 @@ jobs:
           persist-credentials: false
 
       - name: 🐍 Setup Python
-        uses: fulviofreitas/workflow-arsenal/.github/actions/setup-python@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
+        uses: fulviofreitas/workflow-arsenal/.github/actions/setup-python@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: 🔍 Run type check
-        uses: fulviofreitas/workflow-arsenal/.github/actions/python-typecheck@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
+        uses: fulviofreitas/workflow-arsenal/.github/actions/python-typecheck@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           src-path: "src/"
           fail-on-error: "true"
@@ -162,13 +162,13 @@ jobs:
           fetch-depth: 0
 
       - name: 🐍 Setup Python
-        uses: fulviofreitas/workflow-arsenal/.github/actions/setup-python@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
+        uses: fulviofreitas/workflow-arsenal/.github/actions/setup-python@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           install-dev: "false"
 
       - name: 🛡️ Run security scan
-        uses: fulviofreitas/workflow-arsenal/.github/actions/security-semgrep@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
+        uses: fulviofreitas/workflow-arsenal/.github/actions/security-semgrep@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           config: "p/python p/security-audit"
           target-path: "src/"
@@ -194,12 +194,12 @@ jobs:
           persist-credentials: false
 
       - name: 🐍 Setup Python
-        uses: fulviofreitas/workflow-arsenal/.github/actions/setup-python@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
+        uses: fulviofreitas/workflow-arsenal/.github/actions/setup-python@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           python-version: ${{ matrix.python-version }}
 
       - name: 🧪 Run tests
-        uses: fulviofreitas/workflow-arsenal/.github/actions/python-test@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
+        uses: fulviofreitas/workflow-arsenal/.github/actions/python-test@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           test-path: "tests/"
           src-path: "src/eero"
