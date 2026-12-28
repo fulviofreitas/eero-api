@@ -222,6 +222,52 @@ class TestForwardsAPIUpdateForward:
             await forwards_api.update_forward("f_1", {"enabled": True})
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "/2.2/account",
+            "/2.2/networks/network_123",
+            "/2.2/networks/network_123/forwards",
+            "/2.2/networks/network_123/devices/d_1",
+            "/2.2/networks/network_123/reservations/r_1",
+        ],
+    )
+    async def test_update_forward_rejects_non_forward_envelope(
+        self, forwards_api, mock_session, url
+    ):
+        with pytest.raises(EeroValidationException) as caught:
+            await forwards_api.update_forward({"url": url}, {"enabled": True})
+
+        assert caught.value.field == "forward"
+        mock_session.request.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_update_forward_rejects_envelope_from_other_network(
+        self, forwards_api, mock_session
+    ):
+        envelope = {"url": "/2.2/networks/network_other/forwards/f_1"}
+
+        with pytest.raises(EeroValidationException) as caught:
+            await forwards_api.update_forward(envelope, {"enabled": True}, network="network_123")
+
+        assert caught.value.field == "forward"
+        mock_session.request.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_update_forward_envelope_with_matching_network(self, forwards_api, mock_session):
+        mock_session.request.return_value = create_mock_response(
+            200, {"meta": {"code": 200}, "data": {}}
+        )
+        envelope = {"url": "/2.2/networks/network_123/forwards/f_1"}
+
+        await forwards_api.update_forward(
+            envelope, {"enabled": True}, network="/2.2/networks/network_123"
+        )
+
+        _, url = mock_session.request.call_args.args[:2]
+        assert url == "https://api-user.e2ro.com/2.2/networks/network_123/forwards/f_1"
+
+    @pytest.mark.asyncio
     async def test_update_forward_not_authenticated(self, forwards_api):
         forwards_api._auth_api.get_auth_token = AsyncMock(return_value=None)
         with pytest.raises(EeroAuthenticationException):

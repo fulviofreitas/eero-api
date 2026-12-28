@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from eero.api.reservations import ReservationsAPI
-from eero.exceptions import EeroAuthenticationException
+from eero.exceptions import EeroAuthenticationException, EeroValidationException
 
 from .conftest import api_success_response, create_mock_response
 
@@ -216,6 +216,56 @@ class TestReservationsAPIUpdateReservation:
 
         with pytest.raises(EeroValidationException):
             await reservations_api.update_reservation("r_1", {"description": "x"})
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "/2.2/account",
+            "/2.2/networks/network_123",
+            "/2.2/networks/network_123/reservations",
+            "/2.2/networks/network_123/devices/d_1",
+            "/2.2/networks/network_123/forwards/f_1",
+        ],
+    )
+    async def test_update_reservation_rejects_non_reservation_envelope(
+        self, reservations_api, mock_session, url
+    ):
+        with pytest.raises(EeroValidationException) as caught:
+            await reservations_api.update_reservation({"url": url}, {"description": "x"})
+
+        assert caught.value.field == "reservation"
+        mock_session.request.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_update_reservation_rejects_envelope_from_other_network(
+        self, reservations_api, mock_session
+    ):
+        envelope = {"url": "/2.2/networks/network_other/reservations/r_1"}
+
+        with pytest.raises(EeroValidationException) as caught:
+            await reservations_api.update_reservation(
+                envelope, {"description": "x"}, network="network_123"
+            )
+
+        assert caught.value.field == "reservation"
+        mock_session.request.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_update_reservation_envelope_with_matching_network(
+        self, reservations_api, mock_session
+    ):
+        mock_session.request.return_value = create_mock_response(
+            200, {"meta": {"code": 200}, "data": {}}
+        )
+        envelope = {"url": "/2.2/networks/network_123/reservations/r_1"}
+
+        await reservations_api.update_reservation(
+            envelope, {"description": "x"}, network="/2.2/networks/network_123"
+        )
+
+        _, url = mock_session.request.call_args.args[:2]
+        assert url == "https://api-user.e2ro.com/2.2/networks/network_123/reservations/r_1"
 
     @pytest.mark.asyncio
     async def test_update_reservation_not_authenticated(self, reservations_api):
