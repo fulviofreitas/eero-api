@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.5.4](https://github.com/fulviofreitas/eero-api/compare/v8.5.3...v8.5.4) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* **api:** confine reservation and forward envelope URLs to their family ([#238](https://github.com/fulviofreitas/eero-api/issues/238)) ([0c7f1b9](https://github.com/fulviofreitas/eero-api/commit/0c7f1b92c6d41b12ad7901551b277ab89e474126))
+
+### 📚 Documentation
+
+* add Starlight documentation site deployed to Cloudflare Pages ([469e261](https://github.com/fulviofreitas/eero-api/commit/469e2618cdad3b799909436bcddd9ae60366ca5a))
+* redesign documentation site and retire the wiki ([9a1c56f](https://github.com/fulviofreitas/eero-api/commit/9a1c56fbc1e5f352be384d468621bfc5e03ad6f8))
+
 ## [8.5.3](https://github.com/fulviofreitas/eero-api/compare/v8.5.2...v8.5.3) (2026-12-03)
 
 ### 🐛 Bug Fixes
