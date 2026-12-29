@@ -17,6 +17,13 @@ npm run build     # static output in docs/dist/ (includes the Pagefind search in
 npm run preview   # serve docs/dist/ locally
 ```
 
+## Dependency overrides
+
+`package.json` overrides `css-select` and `css-what` for `svgo` (an Astro dependency) because
+`svgo` 4.1.0 pins older major versions with known security advisories. When a release includes
+[svg/svgo#2357](https://github.com/svg/svgo/pull/2357) or an equivalent update, update the locked
+`svgo` version to that release, and then remove the override.
+
 ## Layout
 
 | Path | Contents |
