@@ -5993,3 +5993,114 @@ class TestEeroClientNestedNetworksContainer:
 
         assert refreshed["data"]["networks"] == listing
         assert not client._is_cache_valid("networks")
+
+
+class TestEeroAndDeviceCacheNetworkSpellings:
+    """Eero and device caches share one key across bare id, path, and URL network spellings."""
+
+    NETWORK_SPELLINGS = (
+        "n1",
+        "/2.2/networks/n1",
+        "https://api-user.e2ro.com/2.2/networks/n1",
+    )
+
+    @pytest.fixture
+    def client(self):
+        client = EeroClient(MagicMock())
+        client._preferred_network_id = "n1"
+        client._api.eeros.get_eeros = AsyncMock(
+            side_effect=[
+                {
+                    "meta": {"code": 200},
+                    "data": [{"url": "/2.2/eeros/e1", "serial": "s1", "led_on": True}],
+                },
+                {
+                    "meta": {"code": 200},
+                    "data": [{"url": "/2.2/eeros/e1", "serial": "s1", "led_on": False}],
+                },
+            ]
+        )
+        client._api.eeros.reboot_eero = AsyncMock(
+            return_value={"meta": {"code": 200}, "data": {}}
+        )
+        client._api.devices.get_devices = AsyncMock(
+            side_effect=[
+                {
+                    "meta": {"code": 200},
+                    "data": [{"url": "/2.2/networks/n1/devices/d1", "paused": False}],
+                },
+                {
+                    "meta": {"code": 200},
+                    "data": [{"url": "/2.2/networks/n1/devices/d1", "paused": True}],
+                },
+            ]
+        )
+        client._api.devices.get_device = AsyncMock(
+            side_effect=[
+                {
+                    "meta": {"code": 200},
+                    "data": {"url": "/2.2/networks/n1/devices/d1", "paused": False},
+                },
+                {
+                    "meta": {"code": 200},
+                    "data": {"url": "/2.2/networks/n1/devices/d1", "paused": True},
+                },
+            ]
+        )
+        client._api.devices.pause_device = AsyncMock(
+            return_value={"meta": {"code": 200}, "data": {}}
+        )
+        return client
+
+    @pytest.mark.parametrize("net_spelling", NETWORK_SPELLINGS)
+    def test_device_cache_key_canonicalises_network_id(self, net_spelling):
+        """Bare id, path, and URL forms of network_id produce the same device cache key."""
+        assert EeroClient._device_cache_key(net_spelling, "aabbccddeeff") == "n1_aabbccddeeff"
+
+    async def test_eeros_cache_invalidated_across_network_spellings(self, client):
+        """Reading eeros with a path and writing with a bare id must not serve stale data."""
+        first = await client.get_eeros(network_id="/2.2/networks/n1")
+        assert first["data"][0]["led_on"] is True
+        assert list(client._cache["eeros"]) == ["n1_eeros"]
+
+        await client.reboot_eero("e1", network_id="n1")
+        assert client._cache["eeros"] == {}
+
+        second = await client.get_eeros(network_id="/2.2/networks/n1")
+        assert second["data"][0]["led_on"] is False
+        assert client._api.eeros.get_eeros.await_count == 2
+
+    async def test_eero_parent_kwargs_hits_cache_across_network_spellings(self, client):
+        """Node-level parent lookup finds an eero cached under a different network spelling."""
+        await client.get_eeros(network_id="/2.2/networks/n1")
+        parent = client._eero_parent_kwargs("n1", "e1")
+        assert "parent" in parent
+        assert parent["parent"]["serial"] == "s1"
+
+    async def test_devices_list_cache_invalidated_across_network_spellings(self, client):
+        """Reading devices with a path and writing with a bare id must not serve stale data."""
+        first = await client.get_devices(network_id="/2.2/networks/n1")
+        assert first["data"][0]["paused"] is False
+        assert list(client._cache["devices"]) == ["n1_devices"]
+
+        await client.pause_device("d1", True, network_id="n1")
+        assert client._cache["devices"] == {}
+
+        second = await client.get_devices(network_id="/2.2/networks/n1")
+        assert second["data"][0]["paused"] is True
+        assert client._api.devices.get_devices.await_count == 2
+
+    async def test_single_device_cache_invalidated_across_network_spellings(self, client):
+        """Single-device cache entries share one key across network spellings."""
+        first = await client.get_device("d1", network_id="/2.2/networks/n1")
+        assert first["data"]["paused"] is False
+        assert list(client._cache["devices"]) == ["n1_d1"]
+
+        await client.pause_device("d1", True, network_id="n1")
+        assert client._cache["devices"] == {}
+
+        second = await client.get_device(
+            "d1", network_id="https://api-user.e2ro.com/2.2/networks/n1"
+        )
+        assert second["data"]["paused"] is True
+        assert client._api.devices.get_device.await_count == 2
