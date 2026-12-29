@@ -86,7 +86,7 @@ The **Use with AI agents** page explains which file to give an agent and why.
   or by `workflow_dispatch`, and deploys with `--branch=master`, the production branch of the
   Pages project.
 - **Workflow:** `.github/workflows/deploy.yml` builds `docs/` on Node.js 26 and deploys
-  `docs/dist` with `cloudflare/wrangler-action` (Wrangler pinned to 4.171.0). Every action is
+  `docs/dist` with `cloudflare/wrangler-action` (Wrangler version pinned). Every action is
   pinned to a commit SHA.
 - **Permissions and secrets:** the job has `contents: read` and `deployments: write`. It
   authenticates with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
