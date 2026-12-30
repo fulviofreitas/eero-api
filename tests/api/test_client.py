@@ -6020,9 +6020,7 @@ class TestEeroAndDeviceCacheNetworkSpellings:
                 },
             ]
         )
-        client._api.eeros.reboot_eero = AsyncMock(
-            return_value={"meta": {"code": 200}, "data": {}}
-        )
+        client._api.eeros.reboot_eero = AsyncMock(return_value={"meta": {"code": 200}, "data": {}})
         client._api.devices.get_devices = AsyncMock(
             side_effect=[
                 {
@@ -6057,16 +6055,24 @@ class TestEeroAndDeviceCacheNetworkSpellings:
         """Bare id, path, and URL forms of network_id produce the same device cache key."""
         assert EeroClient._device_cache_key(net_spelling, "aabbccddeeff") == "n1_aabbccddeeff"
 
-    async def test_eeros_cache_invalidated_across_network_spellings(self, client):
-        """Reading eeros with a path and writing with a bare id must not serve stale data."""
-        first = await client.get_eeros(network_id="/2.2/networks/n1")
+    @pytest.mark.parametrize(
+        "read_network", NETWORK_SPELLINGS, ids=["read-id", "read-path", "read-url"]
+    )
+    @pytest.mark.parametrize(
+        "write_network", NETWORK_SPELLINGS, ids=["write-id", "write-path", "write-url"]
+    )
+    async def test_eeros_cache_invalidated_across_network_spellings(
+        self, client, read_network, write_network
+    ):
+        """Reading eeros and writing with any network spelling must not serve stale data."""
+        first = await client.get_eeros(network_id=read_network)
         assert first["data"][0]["led_on"] is True
         assert list(client._cache["eeros"]) == ["n1_eeros"]
 
-        await client.reboot_eero("e1", network_id="n1")
+        await client.reboot_eero("e1", network_id=write_network)
         assert client._cache["eeros"] == {}
 
-        second = await client.get_eeros(network_id="/2.2/networks/n1")
+        second = await client.get_eeros(network_id=read_network)
         assert second["data"][0]["led_on"] is False
         assert client._api.eeros.get_eeros.await_count == 2
 
@@ -6077,30 +6083,44 @@ class TestEeroAndDeviceCacheNetworkSpellings:
         assert "parent" in parent
         assert parent["parent"]["serial"] == "s1"
 
-    async def test_devices_list_cache_invalidated_across_network_spellings(self, client):
-        """Reading devices with a path and writing with a bare id must not serve stale data."""
-        first = await client.get_devices(network_id="/2.2/networks/n1")
+    @pytest.mark.parametrize(
+        "read_network", NETWORK_SPELLINGS, ids=["read-id", "read-path", "read-url"]
+    )
+    @pytest.mark.parametrize(
+        "write_network", NETWORK_SPELLINGS, ids=["write-id", "write-path", "write-url"]
+    )
+    async def test_devices_list_cache_invalidated_across_network_spellings(
+        self, client, read_network, write_network
+    ):
+        """Reading devices and writing with any network spelling must not serve stale data."""
+        first = await client.get_devices(network_id=read_network)
         assert first["data"][0]["paused"] is False
         assert list(client._cache["devices"]) == ["n1_devices"]
 
-        await client.pause_device("d1", True, network_id="n1")
+        await client.pause_device("d1", True, network_id=write_network)
         assert client._cache["devices"] == {}
 
-        second = await client.get_devices(network_id="/2.2/networks/n1")
+        second = await client.get_devices(network_id=read_network)
         assert second["data"][0]["paused"] is True
         assert client._api.devices.get_devices.await_count == 2
 
-    async def test_single_device_cache_invalidated_across_network_spellings(self, client):
+    @pytest.mark.parametrize(
+        "read_network", NETWORK_SPELLINGS, ids=["read-id", "read-path", "read-url"]
+    )
+    @pytest.mark.parametrize(
+        "write_network", NETWORK_SPELLINGS, ids=["write-id", "write-path", "write-url"]
+    )
+    async def test_single_device_cache_invalidated_across_network_spellings(
+        self, client, read_network, write_network
+    ):
         """Single-device cache entries share one key across network spellings."""
-        first = await client.get_device("d1", network_id="/2.2/networks/n1")
+        first = await client.get_device("d1", network_id=read_network)
         assert first["data"]["paused"] is False
         assert list(client._cache["devices"]) == ["n1_d1"]
 
-        await client.pause_device("d1", True, network_id="n1")
+        await client.pause_device("d1", True, network_id=write_network)
         assert client._cache["devices"] == {}
 
-        second = await client.get_device(
-            "d1", network_id="https://api-user.e2ro.com/2.2/networks/n1"
-        )
+        second = await client.get_device("d1", network_id=read_network)
         assert second["data"]["paused"] is True
         assert client._api.devices.get_device.await_count == 2
