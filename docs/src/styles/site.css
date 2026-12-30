@@ -249,6 +249,14 @@ h1#_top {
 	box-shadow: none;
 }
 
+/* Phones: tighter code blocks, so that fewer lines need sideways scrolling. */
+@media (max-width: 30rem) {
+	.expressive-code {
+		--ec-codePadInl: 0.875rem;
+		--ec-codeFontSize: 0.75rem;
+	}
+}
+
 /* --------------------------------------------------------- TOC + footer */
 starlight-toc h2,
 mobile-starlight-toc .toggle {
