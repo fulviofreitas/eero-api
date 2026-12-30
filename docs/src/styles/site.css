@@ -10,10 +10,6 @@ html {
 	text-rendering: optimizeLegibility;
 }
 
-body {
-	font-feature-settings: 'cv11', 'ss01', 'ss03';
-}
-
 ::selection {
 	background: color-mix(in srgb, var(--sl-color-accent) 32%, transparent);
 	color: var(--sl-color-white);
