@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.5.6](https://github.com/fulviofreitas/eero-api/compare/v8.5.5...v8.5.6) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **api:** correct write warnings after live tests of settings writes ([#260](https://github.com/fulviofreitas/eero-api/issues/260)) ([157f54c](https://github.com/fulviofreitas/eero-api/commit/157f54c3d0ab7c67a5d065f76ba2596ad756258b))
+
 ## [8.5.5](https://github.com/fulviofreitas/eero-api/compare/v8.5.4...v8.5.5) (2026-12-30)
 
 ### 🐛 Bug Fixes
