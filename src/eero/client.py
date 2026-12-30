@@ -425,7 +425,7 @@ class EeroClient:
         Returns:
             ``{"parent": <matching eero envelope>}`` when found, else ``{}``.
         """
-        cache_key = f"{network_id}_eeros"
+        cache_key = self._eeros_list_cache_key(network_id)
         if not self._is_cache_valid("eeros", cache_key):
             return {}
         cached = self._get_from_cache("eeros", cache_key)
@@ -458,7 +458,7 @@ class EeroClient:
         mac = segment.translate(_MAC_SEPARATORS)
         if _MAC_HEX.fullmatch(mac):
             segment = mac.lower()
-        return f"{network_id}_{segment}"
+        return f"{EeroClient._bare_id(network_id)}_{segment}"
 
     def _device_parent_kwargs(self, network_id: str, device_id: str) -> Dict[str, Any]:
         """Build a ``parent=`` kwarg dict from a cached single-device envelope.
@@ -1029,7 +1029,7 @@ class EeroClient:
         """
         network_id = await self._ensure_network_id(network_id)
 
-        cache_key = f"{network_id}_eeros"
+        cache_key = self._eeros_list_cache_key(network_id)
         if not refresh_cache and self._is_cache_valid("eeros", cache_key):
             cached = self._get_from_cache("eeros", cache_key)
             if cached:
@@ -1090,7 +1090,7 @@ class EeroClient:
     def _invalidate_eeros_cache(self, network_id: str) -> None:
         """Drop the cached eeros list for a network after a write to one of its eeros."""
         self._cache_epoch += 1
-        cache_key = f"{network_id}_eeros"
+        cache_key = self._eeros_list_cache_key(network_id)
         if cache_key in self._cache.get("eeros", {}):
             del self._cache["eeros"][cache_key]
 
@@ -1150,7 +1150,7 @@ class EeroClient:
         network_id = await self._ensure_network_id(network_id)
         filtered = thread is not None or proxied_node is not None
 
-        cache_key = f"{network_id}_devices"
+        cache_key = self._devices_list_cache_key(network_id)
         if not filtered and not refresh_cache and self._is_cache_valid("devices", cache_key):
             cached = self._get_from_cache("devices", cache_key)
             if cached:
@@ -1381,7 +1381,7 @@ class EeroClient:
         devices = self._cache.get("devices", {})
         for device_id in device_ids:
             devices.pop(self._device_cache_key(network_id, device_id), None)
-        devices.pop(f"{network_id}_devices", None)
+        devices.pop(self._devices_list_cache_key(network_id), None)
 
     # ==================== Profiles ====================
 
@@ -1487,6 +1487,14 @@ class EeroClient:
         that names the network in any spelling evicts the entry a read cached.
         """
         return self._bare_id(network_id)
+
+    def _eeros_list_cache_key(self, network_id: str) -> str:
+        """Key a network's eeros list by its bare network id."""
+        return f"{self._bare_id(network_id)}_eeros"
+
+    def _devices_list_cache_key(self, network_id: str) -> str:
+        """Key a network's devices list by its bare network id."""
+        return f"{self._bare_id(network_id)}_devices"
 
     def _profile_cache_key(self, network_id: str, profile_id: str) -> str:
         """Key a single profile by bare network and profile ids.
