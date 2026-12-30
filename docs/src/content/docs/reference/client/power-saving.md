@@ -14,7 +14,7 @@ These are `EeroClient` methods that wrap [`api.power_saving`](/reference/domains
 | [`create_power_saving_schedule`](#create_power_saving_schedule) | Create a power-saving schedule. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
 | [`delete_power_saving_schedule`](#delete_power_saving_schedule) | Delete a power-saving schedule. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
 | [`get_power_saving_schedules`](#get_power_saving_schedules) | Get power-saving schedules (verified read). |
-| [`set_power_saving`](#set_power_saving) | Set power saving. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_power_saving`](#set_power_saving) | Set power saving. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 | [`update_power_saving_schedule`](#update_power_saving_schedule) | Update a power-saving schedule. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
 
 ## Reference
@@ -100,7 +100,7 @@ Wraps [`api.power_saving.get_schedules`](/reference/domains/power-saving/#get_sc
 
 ### set_power_saving
 
-<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
 
 Set power saving.
 
@@ -122,6 +122,10 @@ async def set_power_saving(
 | `power_saving_schedule_enabled` | `Optional[bool]` | `None` | Whether the power-saving schedule is enabled. Omitted from the request when `None`. Keyword-only. |
 
 **Returns:** `Dict[str, Any]`: the raw API response.
+
+**Note:** `enable` is live-verified 2026-12-30 by read-back on one network: true and false both matched. No restart was seen in that test, which watched for about ten minutes with power saving on and five minutes after the restore. That isn't a guarantee for other networks.
+
+**Warning:** The "unverified write" tag covers `power_saving_schedule_enabled`, which hasn't been confirmed against a live network. A call that supplies it logs a warning before the request; a call with only `enable` doesn't. For either field, follow the read-compare-skip discipline: read `get_power_saving_schedules` (or the network envelope's `power_saving` fields) first, and only issue this write when the stored settings differ from the desired ones. Never retry a failed write in a loop.
 
 Wraps [`api.power_saving.set_power_saving`](/reference/domains/power-saving/#set_power_saving).
 

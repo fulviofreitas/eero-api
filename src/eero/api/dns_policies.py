@@ -11,13 +11,13 @@ filtering, domain allow/block lists, and per-profile application blocking
 actually live.
 
 Three read operations are live-verified: `get_advanced_content_filter`,
-`get_profile_applications` and `get_profile_dns_policies`. Every write in
-this module is unverified: its request shape follows the API's own field
-declarations, with one exception: `set_profile_content_filters` follows a
-reported measurement that the maintainer has not yet verified. No write here
-has been confirmed against a live network. Each write logs one warning via
-`warn_uncharacterised_write` before it is issued; follow the read-compare-
-skip discipline and never retry a failed write in a loop.
+`get_profile_applications` and `get_profile_dns_policies`. One write is
+live-verified: `set_profile_content_filters` (2026-12-30, by read-back; see
+its docstring for the limits). Every other write in this module is
+unverified: its request shape follows the API's own field declarations, it
+has not been confirmed against a live network, and it logs one warning via
+`warn_uncharacterised_write` before it is issued. For every write, follow the
+read-compare-skip discipline and never retry a failed write in a loop.
 
 The network-level switches `set_network_ad_block` (``dns_policies/adblock``)
 and `set_network_block_malware` (``dns_policies/network``) are literal
@@ -28,9 +28,8 @@ remain uncharacterised writes.
 The profile-level content-category flags (``dns_policies/profiles/{id}``)
 are read with `get_profile_dns_policies` and written with
 `set_profile_content_filters`, a literal sub-path that no envelope publishes
-as a link. The write accepts only `PROFILE_CONTENT_FILTER_FLAGS`, requires
-the DNS-policy subsystem to be enabled (``premium_dns.dns_policies_enabled``)
-and remains an uncharacterised write.
+as a link. The write accepts only `PROFILE_CONTENT_FILTER_FLAGS` and requires
+the DNS-policy subsystem to be enabled (``premium_dns.dns_policies_enabled``).
 
 Removal on the list-mutation endpoints below is expressed through the
 API's own ``is_delete`` field on a PUT -- there is no DELETE verb for these
@@ -671,7 +670,7 @@ class DnsPoliciesAPI(AuthenticatedAPI):
         POSTs a flat JSON object of booleans (for example
         ``{"block_gaming_content": true}``) to
         ``networks/{id}/dns_policies/profiles/{profile}``. Only the supplied
-        flags are sent; the others are assumed to be left as they are. Keys
+        flags are sent; in testing, the others kept their stored values. Keys
         must be in `PROFILE_CONTENT_FILTER_FLAGS` and values must be ``bool``:
         the API discards unknown keys with a 200, so both are checked
         client-side before any request.
@@ -679,26 +678,32 @@ class DnsPoliciesAPI(AuthenticatedAPI):
         This path is a literal sub-path of the network URL that no envelope
         publishes as a link.
 
+        .. note::
+            Live-verified 2026-12-30 by read-back on one network with Eero
+            Plus active and ``premium_dns.dns_policies_enabled`` true: each of
+            the ten flags was switched on and off, one at a time, every
+            read-back matched, and no other flag changed. No restart was seen in
+            that test (the first write was watched for nine minutes), which is
+            not a guarantee for other networks. Actual blocking was confirmed
+            only for ``block_streaming_content``: on a phone, YouTube and
+            Netflix were blocked while it was on, and YouTube worked again
+            after it was off. For the other nine flags, only the stored values
+            were confirmed.
+
         .. warning::
-            This write has not been confirmed against a live network: the
-            request shape follows a reported measurement and has not been
-            verified by the maintainer. It is a premium (Eero Plus / Eero
+            A 200 alone proves nothing. This is a premium (Eero Plus / Eero
             Secure) feature and applies only when the network's DNS-policy
             subsystem is enabled (``premium_dns.dns_policies_enabled`` on
-            `get_network`). ``capabilities.<name>.capable`` (for example
+            `get_network`). Observed 2026-12-03 with ``dns_policies_enabled``
+            false: the write returned 2xx and the read-back was unchanged.
+            ``capabilities.<name>.capable`` (for example
             ``capabilities.unified_content_filters.capable`` or
             ``capabilities.premium.capable``) only means the feature is
             available, not that it is on, and is not the same as
-            ``premium_dns.dns_policies_enabled``. With the subsystem off the
-            API may refuse the write or return 200 and change nothing, so a
-            200 proves nothing. Observed 2026-12-03 with
-            ``dns_policies_enabled`` false: the write returned 2xx and the
-            read-back was unchanged. It stays unverified with the subsystem
-            on. Whether this write restarts any node has not
-            been characterised; DNS writes on this API restart the mesh. Read
+            ``premium_dns.dns_policies_enabled``. Read
             `get_profile_dns_policies` first, compare against
             ``data.unified_content_filters.dns_policies``, send only the flags
-            that differ, read back afterwards, and never retry a failed write
+            that differ, and read back afterwards. Never retry a failed write
             in a loop.
 
         Args:
@@ -727,7 +732,6 @@ class DnsPoliciesAPI(AuthenticatedAPI):
             raise EeroAuthenticationException("Not authenticated")
 
         url = self._profile_dns_policies_url(network_id, profile_id)
-        warn_uncharacterised_write(_LOGGER, "set content filters for profile on network")
         return await self.post(url, auth_token=auth_token, json=body)
 
     def _profile_paths(self, network_id: str, profiles: List[str]) -> List[str]:

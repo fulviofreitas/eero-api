@@ -446,13 +446,22 @@ class SecurityAPI(AuthenticatedAPI):
         ``{"mlo_mode": ...}``.
 
         .. warning::
-            This is a settings-class write. Its side effects have not been
-            confirmed against a live network, and the DNS write on the
-            sibling ``networks/{id}/settings`` endpoint is confirmed to
-            reboot every eero on the mesh. Treat this write as capable of
-            doing the same: read the current configuration first, skip the
-            write when it already matches, and never retry a failed write
-            in a loop.
+            **This write restarts every eero on the network.** Read the
+            current configuration first, skip the write when it already
+            matches, and never retry a failed write in a loop.
+
+            Live-verified 2026-12-30 by read-back on one network (two eero
+            Max 7 and two eero Pro 6, all wired, firmware v7.18.4-306):
+            ``"disabled"`` to ``"multi"`` and back both matched within
+            seconds, and each write restarted all four eeros. The eeros left
+            green status within seconds, internet access was down for about
+            one minute, and client counts were back to normal by the end of
+            each watch.
+
+            ``"single"`` was refused with HTTP 400 while the mode was
+            ``"disabled"``; the value did not change and nothing restarted.
+            The reason was not captured, and ``"single"`` may work on other
+            networks.
 
         Args:
             network_id: A bare network ID, API-returned path, or absolute URL.
@@ -481,11 +490,7 @@ class SecurityAPI(AuthenticatedAPI):
         url = sub_resource_url(
             network_id, "networks/{id}/mlo_mode", link="mlo_mode", parent=as_envelope(parent)
         )
-        warn_uncharacterised_write(
-            _LOGGER,
-            "set MLO mode for network "
-            "-- may reboot every eero, like the confirmed DNS write path",
-        )
+        warn_uncharacterised_write(_LOGGER, "set MLO mode for network — reboots every eero")
         return await self.put(url, auth_token=auth_token, json={"mlo_mode": mode})
 
     async def get_fast_transition(
@@ -531,8 +536,11 @@ class SecurityAPI(AuthenticatedAPI):
         Issues a JSON PUT to the network's ``fast_transition`` sub-resource
         with ``{"fast_transition": bool}``.
 
-        .. warning::
-            This write has not been confirmed against a live network. Follow
+        .. note::
+            Live-verified 2026-12-30 by read-back on one network: true and
+            false both matched. No restart was seen in that test (watched for
+            about ten minutes with fast transition on and five minutes after
+            the restore), which is not a guarantee for other networks. Follow
             the read-compare-skip discipline: read `get_fast_transition`
             first, and only issue this write when the stored value differs
             from the desired one. Never retry a failed write in a loop.
@@ -562,7 +570,6 @@ class SecurityAPI(AuthenticatedAPI):
             link="fast_transition",
             parent=as_envelope(parent),
         )
-        warn_uncharacterised_write(_LOGGER, "set fast transition for network")
         return await self.put(url, auth_token=auth_token, json={"fast_transition": enabled})
 
     async def set_passpoint_enabled(

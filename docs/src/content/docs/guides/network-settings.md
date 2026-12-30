@@ -7,7 +7,7 @@ Read and change the network-wide settings of an Eero network: DNS, Smart Queue M
 
 An Eero network is a _mesh_: several access points, called _eeros_, that work together as one Wi-Fi network. Two facts shape how you automate the settings on this page:
 
-- **Some writes restart the mesh.** A DNS write or a DHCP write restarts every eero a few minutes after the API accepts it. Other settings writes might do the same.
+- **Some writes restart the mesh.** A DNS write or a DHCP write restarts every eero a few minutes after the API accepts it. A multi-link operation (MLO) mode write also restarts every eero, and in testing the restart began within seconds. Other settings writes might do the same.
 - **HTTP 200 means accepted, not applied.** The API accepts some requests that change nothing, so confirm each change by reading it back.
 
 Before you begin, set a network. Every method on this page except `set_guest_network()` needs an explicit `network_id` or a preferred network; they don't discover a network automatically. The examples call `get_networks()` first, which sets the preferred network.
@@ -209,8 +209,12 @@ asyncio.run(main())
 
 To read the current values, call [`get_security_settings()`](/reference/client/security/#get_security_settings). Inspect a response from your own network to find the fields before you write comparison code.
 
-:::caution[These writes might restart every eero]
-Except for `set_mlo_mode()`, which uses its own `mlo_mode` endpoint, these toggles use the same network `settings` endpoint as DNS, and their side effects aren't confirmed. Treat each one as able to restart the whole mesh. Each logs a `WARNING` before the SDK sends it. To change several settings, use one `configure_security()` call instead of several separate writes.
+:::danger[An MLO mode write restarts every eero]
+`set_mlo_mode()` is confirmed to restart every eero. In a test on one network on 2026-12-30, each write restarted all four eeros and internet access was down for about one minute. Write the mode only when it differs from the current value, and never retry the write in a loop.
+:::
+
+:::caution[The other toggles might restart every eero]
+Except for `set_mlo_mode()`, these toggles use the same network `settings` endpoint as DNS, and their side effects aren't confirmed. Treat each one as able to restart the whole mesh. Each logs a `WARNING` before the SDK sends it. To change several settings, use one `configure_security()` call instead of several separate writes.
 :::
 
 ## DHCP and other mesh-restarting writes

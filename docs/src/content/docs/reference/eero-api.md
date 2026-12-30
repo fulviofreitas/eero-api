@@ -222,7 +222,7 @@ An invalid ID raises `EeroValidationException` before the SDK sends any request.
 Placeholders such as `YOUR-NETWORK-ID` on these pages stand for a real ID from a previous response. Each domain page lists the exact method signatures.
 
 :::caution[Some domain writes restart every eero]
-`DnsAPI` writes and `DhcpAPI.set_dhcp()` restart every eero on the network. Several `DhcpAPI`, `SecurityAPI`, and `WanAPI` setters may do the same. Some domain methods log one WARNING before the request because their side effects haven't been fully characterized. See the tags and warnings on each domain page.
+`DnsAPI` writes, `DhcpAPI.set_dhcp()`, and `SecurityAPI.set_mlo_mode()` restart every eero on the network. Several other `DhcpAPI`, `SecurityAPI`, and `WanAPI` setters may do the same. Some domain methods log one WARNING before the request because their side effects haven't been fully characterized. See the tags and warnings on each domain page.
 :::
 
 ## Inherited transport methods

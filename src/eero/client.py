@@ -3662,23 +3662,28 @@ class EeroClient:
     ) -> Dict[str, Any]:
         """Set a profile's content-category filters - returns raw Eero API response.
 
+        .. note::
+            Live-verified 2026-12-30 by read-back on one network with Eero
+            Plus active and ``premium_dns.dns_policies_enabled`` true: all ten
+            flags matched on and off, one at a time, no other flag changed,
+            and no restart was seen in that test (the first write was watched
+            for nine minutes), which is not a guarantee for other networks.
+            Actual blocking was confirmed only for
+            ``block_streaming_content``; for the other nine flags, only the
+            stored values were confirmed.
+
         .. warning::
-            This write has not been confirmed against a live network, and it
-            is a premium (Eero Plus / Eero Secure) feature. It may raise
-            ``EeroPremiumRequiredException`` if the API reports premium is
-            required, or it may return 200 and change nothing; read back to
-            confirm. Observed 2026-12-03 with
-            ``premium_dns.dns_policies_enabled`` false: the write returned 2xx
-            and changed nothing on read-back (it stays unverified with the
-            subsystem on). It applies only when
-            the network's DNS-policy subsystem is enabled
-            (``premium_dns.dns_policies_enabled``); ``capable: true`` under
-            the network's ``capabilities`` only means the feature is
-            available. With the subsystem off the API may return 200 and
-            change nothing. Read :meth:`get_profile_dns_policies` first, send
-            only the flags that differ, read back afterwards, and never retry
-            a failed write in a loop. The request shape follows a reported
-            measurement and has not been verified by the maintainer.
+            A 200 alone proves nothing. This is a premium (Eero Plus / Eero
+            Secure) feature and applies only when the network's DNS-policy
+            subsystem is enabled (``premium_dns.dns_policies_enabled``);
+            ``capable: true`` under the network's ``capabilities`` only means
+            the feature is available. Without it, the write may raise
+            ``EeroPremiumRequiredException``, or return 200 and change
+            nothing. Observed 2026-12-03 with ``dns_policies_enabled`` false:
+            the write returned 2xx and changed nothing on read-back. Read
+            :meth:`get_profile_dns_policies` first, send only the flags that
+            differ, and read back afterwards. Never retry a failed write in a
+            loop.
 
         Invalidates the cached profile, the network's profiles list and the
         cached network whether or not the write succeeds, since a timeout can
@@ -3916,7 +3921,20 @@ class EeroClient:
         return response
 
     async def set_mlo_mode(self, mode: str, network_id: Optional[str] = None) -> Dict[str, Any]:
-        """Set multi-link operation mode - raw response (unverified; may reboot the mesh)."""
+        """Set multi-link operation mode - raw response (restarts every eero).
+
+        .. warning::
+            **This write restarts every eero on the network.** Read the
+            current configuration first, skip the write when it already
+            matches, and never retry a failed write in a loop.
+
+            Live-verified 2026-12-30 by read-back on one network:
+            ``"disabled"`` to ``"multi"`` and back both matched, and each
+            write restarted all four eeros, with internet access down for
+            about one minute. ``"single"`` was refused with HTTP 400 while the
+            mode was ``"disabled"``; the reason was not captured, and it may
+            work on other networks.
+        """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
         response = await self._api.security.set_mlo_mode(
             network_id, mode, **self._network_parent_kwargs(network_id)
@@ -3934,7 +3952,15 @@ class EeroClient:
     async def set_fast_transition(
         self, enabled: bool, network_id: Optional[str] = None
     ) -> Dict[str, Any]:
-        """Set fast transition - raw response (unverified; may reboot the mesh)."""
+        """Set fast transition - returns raw Eero API response.
+
+        Live-verified 2026-12-30 by read-back on one network; no restart
+        was seen in that test (watched for about ten minutes on and five
+        minutes after the restore), which is not a guarantee for other
+        networks. Read :meth:`get_fast_transition` first, and
+        skip the write when it already matches. Never retry a failed write in
+        a loop.
+        """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
         response = await self._api.security.set_fast_transition(
             network_id, enabled, **self._network_parent_kwargs(network_id)
@@ -3973,7 +3999,16 @@ class EeroClient:
         enable: Optional[bool] = None,
         power_saving_schedule_enabled: Optional[bool] = None,
     ) -> Dict[str, Any]:
-        """Set power saving - raw response (unverified; may reboot the mesh)."""
+        """Set power saving - returns raw Eero API response.
+
+        ``enable`` is live-verified 2026-12-30 by read-back on one network; no
+        restart was seen in that test (watched for about ten minutes on and
+        five minutes after the restore), which is not a guarantee for other
+        networks. ``power_saving_schedule_enabled`` was not
+        tested, so a call that supplies it logs a warning. Read the current
+        settings first, and skip the write when they already match. Never
+        retry a failed write in a loop.
+        """
         network_id = await self._ensure_network_id(network_id, auto_discover=False)
         response = await self._api.power_saving.set_power_saving(
             network_id,

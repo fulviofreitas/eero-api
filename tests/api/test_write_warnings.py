@@ -161,11 +161,22 @@ _VERIFIED_WRITE_ALLOWLIST = {
     # delete_schedule were live-verified on 2026-12-03 (same findings, W2,
     # W3, W5) by read-back of `get_power_saving_schedules`, on a disabled
     # schedule with power saving off; no reboot. `days` must be capitalised
-    # full names (W1/W4/W6: "mon" and "monday" refused). set_power_saving, the
-    # on/off toggle, was NOT exercised and keeps its warning.
+    # full names (W1/W4/W6: "mon" and "monday" refused). set_power_saving is
+    # not listed: only its `enable` field is live-verified (2026-12-30), so it
+    # still warns when `power_saving_schedule_enabled` is supplied.
     ("PowerSavingAPI", "create_schedule"),
     ("PowerSavingAPI", "update_schedule"),
     ("PowerSavingAPI", "delete_schedule"),
+    # dns_policies.py: set_profile_content_filters was live-verified on
+    # 2026-12-30 with `premium_dns.dns_policies_enabled` true: all ten flags
+    # read back on and off, one at a time, and no other flag changed; no
+    # eero's `last_reboot` moved (one network, first write watched for nine
+    # minutes).
+    ("DnsPoliciesAPI", "set_profile_content_filters"),
+    # security.py: set_fast_transition was live-verified on 2026-12-30: true
+    # and false both read back; no eero's `last_reboot` moved (one network,
+    # about ten minutes on, five minutes after the restore).
+    ("SecurityAPI", "set_fast_transition"),
 }
 
 # Per-(method name, parameter name) placeholder overrides for parameters
@@ -191,7 +202,7 @@ _PARAM_OVERRIDES = {
     ("update_schedule", "schedule"): "/2.2/networks/net/profiles/p1/schedules/s1",
     ("create_schedule", "days"): ["Monday"],
     ("delete_schedule", "schedule"): "/2.2/networks/net/profiles/p1/schedules/s1",
-    # A non-empty, known flag; `{}` is rejected before the warning.
+    # A non-empty, known flag; `{}` is rejected before the request.
     ("set_profile_content_filters", "filters"): {"safe_search_enabled": True},
 }
 
@@ -213,7 +224,8 @@ _FORCE_INCLUDE_OPTIONAL = {
         "parent": {"nightlight": {"url": "/2.2/eeros/placeholder-id/nightlight"}}
     },
     "respond_to_invite": {"invite_id": "placeholder-id"},
-    "set_power_saving": {"enable": True},
+    # `enable` alone is live-verified and doesn't warn; the schedule switch does.
+    "set_power_saving": {"power_saving_schedule_enabled": True},
     # Keyed by qualified name: both classes define `update_schedule`.
     "PowerSavingAPI.update_schedule": {"enabled": True},
     "ScheduleAPI.update_schedule": {"enabled": True},
@@ -430,8 +442,17 @@ _STILL_WARNING = [
     ("ProfilesAPI", "pause_profile"),
     ("ProfilesAPI", "rename_profile"),
     ("ProfilesAPI", "set_profile_devices"),
+    # Warns only when `power_saving_schedule_enabled` is supplied.
     ("PowerSavingAPI", "set_power_saving"),
-    ("DnsPoliciesAPI", "set_profile_content_filters"),
+    # Live-verified 2026-12-30 to restart every eero, so it keeps warning.
+    ("SecurityAPI", "set_mlo_mode"),
+    # Not part of the 2026-12-30 verification.
+    ("DnsPoliciesAPI", "set_network_ad_block"),
+    ("SecurityAPI", "set_wpa3"),
+    ("SecurityAPI", "set_band_steering"),
+    ("SecurityAPI", "set_upnp"),
+    ("SecurityAPI", "set_ipv6"),
+    ("SecurityAPI", "set_ipv6_upstream"),
 ]
 
 _NEWLY_VERIFIED = [
@@ -441,11 +462,13 @@ _NEWLY_VERIFIED = [
     ("PowerSavingAPI", "create_schedule"),
     ("PowerSavingAPI", "update_schedule"),
     ("PowerSavingAPI", "delete_schedule"),
+    ("DnsPoliciesAPI", "set_profile_content_filters"),
+    ("SecurityAPI", "set_fast_transition"),
 ]
 
 
-class TestLiveVerified20261203:
-    """The 2026-12-03 live verification: which warnings go, which stay."""
+class TestLiveVerifiedWrites:
+    """The 2026-12-03 and 2026-12-30 live verifications: which warnings go, which stay."""
 
     @staticmethod
     def _cls(name):

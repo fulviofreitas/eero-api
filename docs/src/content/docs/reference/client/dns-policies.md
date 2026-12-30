@@ -23,7 +23,7 @@ These are `EeroClient` methods that wrap [`api.dns_policies`](/reference/domains
 | [`set_network_ad_block`](#set_network_ad_block) | Switch ad blocking on or off for the network or profiles. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 | [`set_network_block_malware`](#set_network_block_malware) | Switch malware blocking on or off for the network. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 | [`set_profile_blocked_applications`](#set_profile_blocked_applications) | Set a profile's blocked applications. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
-| [`set_profile_content_filters`](#set_profile_content_filters) | Set a profile's content-category filters. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_profile_content_filters`](#set_profile_content_filters) | Set a profile's content-category filters. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
 
 ## Reference
 
@@ -372,7 +372,7 @@ Wraps [`api.dns_policies.set_profile_blocked_applications`](/reference/domains/d
 
 ### set_profile_content_filters
 
-<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span>
 
 Set a profile's content-category filters.
 
@@ -400,7 +400,9 @@ async def set_profile_content_filters(
 - `EeroValidationException`: If `filters` is not a mapping, is empty, names an unknown flag, or has a non-bool value, or if `profile_id` or `network_id` is invalid
 - `EeroPremiumRequiredException`: If the API reports that premium (Eero Plus/Secure) is required; the API may instead return 200 and change nothing, so read back to confirm
 
-**Warning:** This write has not been confirmed against a live network, and it is a premium (Eero Plus / Eero Secure) feature. It may raise `EeroPremiumRequiredException` if the API reports premium is required, or it may return 200 and change nothing; read back to confirm. Observed 2026-12-03 with `premium_dns.dns_policies_enabled` false: the write returned 2xx and changed nothing on read-back (it stays unverified with the subsystem on). It applies only when the network's DNS-policy subsystem is enabled (`premium_dns.dns_policies_enabled`); `capable: true` under the network's `capabilities` only means the feature is available. With the subsystem off the API may return 200 and change nothing. Read `get_profile_dns_policies` first, send only the flags that differ, read back afterwards, and never retry a failed write in a loop. The request shape follows a reported measurement and has not been verified by the maintainer.
+**Note:** Live-verified 2026-12-30 by read-back on one network with Eero Plus active and `premium_dns.dns_policies_enabled` true: each of the ten flags was switched on and off, one at a time, every read-back matched, and no other flag changed. No restart was seen in that test (the first write was watched for nine minutes), which isn't a guarantee for other networks. Actual blocking was confirmed only for `block_streaming_content`: on a phone, YouTube and Netflix were blocked while it was on, and YouTube worked again after it was off. For the other nine flags, only the stored values were confirmed.
+
+**Warning:** A 200 alone proves nothing. This is a premium (Eero Plus / Eero Secure) feature and applies only when the network's DNS-policy subsystem is enabled (`premium_dns.dns_policies_enabled` on `get_network`). Observed 2026-12-03 with `dns_policies_enabled` false: the write returned 2xx and the read-back was unchanged. `capabilities.<name>.capable` (for example `capabilities.unified_content_filters.capable` or `capabilities.premium.capable`) only means the feature is available, not that it is on, and is not the same as `premium_dns.dns_policies_enabled`. Read `get_profile_dns_policies` first, compare against `data.unified_content_filters.dns_policies`, send only the flags that differ, and read back afterwards. Never retry a failed write in a loop.
 
 Invalidates the cached profile, the network's profiles list and the cached network whether or not the write succeeds, since a timeout can follow a write the server applied. The request is never retried.
 

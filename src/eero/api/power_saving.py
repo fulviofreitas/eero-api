@@ -49,12 +49,21 @@ class PowerSavingAPI(AuthenticatedAPI):
         with exactly the fields supplied among ``enable`` and
         ``power_saving_schedule_enabled``.
 
+        .. note::
+            ``enable`` is live-verified 2026-12-30 by read-back on one
+            network: true and false both matched. No restart was seen in that
+            test (watched for about ten minutes with power saving on and five
+            minutes after the restore), which is not a guarantee for other
+            networks.
+
         .. warning::
-            This write has not been confirmed against a live network.
-            Follow the read-compare-skip discipline: read `get_schedules`
-            (or the network envelope's ``power_saving`` fields) first, and
-            only issue this write when the stored settings differ from the
-            desired ones. Never retry a failed write in a loop.
+            ``power_saving_schedule_enabled`` has not been confirmed against
+            a live network, so a call that supplies it logs a warning before
+            the request. For either field, follow the read-compare-skip
+            discipline: read `get_schedules` (or the network envelope's
+            ``power_saving`` fields) first, and only issue this write when
+            the stored settings differ from the desired ones. Never retry a
+            failed write in a loop.
 
         Args:
             network_id: A bare network ID, API-returned path, or absolute URL.
@@ -97,7 +106,9 @@ class PowerSavingAPI(AuthenticatedAPI):
             link="power_saving",
             parent=as_envelope(parent),
         )
-        warn_uncharacterised_write(_LOGGER, "set power saving for network")
+        # Only `enable` is live-verified; the schedule switch is not.
+        if power_saving_schedule_enabled is not None:
+            warn_uncharacterised_write(_LOGGER, "set power saving for network")
         return await self.put(url, auth_token=auth_token, json=payload)
 
     async def get_schedules(

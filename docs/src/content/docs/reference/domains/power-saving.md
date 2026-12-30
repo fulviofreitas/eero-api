@@ -15,7 +15,7 @@ Access `PowerSavingAPI` as `api.power_saving` on an [`EeroAPI`](/reference/eero-
 | [`create_schedule`](#create_schedule) | Create a power-saving schedule. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
 | [`delete_schedule`](#delete_schedule) | Delete a power-saving schedule. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
 | [`get_schedules`](#get_schedules) | Get power-saving schedules for a network. |
-| [`set_power_saving`](#set_power_saving) | Set power-saving settings for a network. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_power_saving`](#set_power_saving) | Set power-saving settings for a network. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 | [`update_schedule`](#update_schedule) | Update a power-saving schedule. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
 
 ## Reference
@@ -128,7 +128,7 @@ Called by [`EeroClient.get_power_saving_schedules`](/reference/client/power-savi
 
 ### set_power_saving
 
-<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
 
 Set power-saving settings for a network.
 
@@ -161,7 +161,9 @@ async def set_power_saving(
 
 Issues a JSON PUT to the network's `power_saving` sub-resource with exactly the fields supplied among `enable` and `power_saving_schedule_enabled`.
 
-**Warning:** This write has not been confirmed against a live network. Follow the read-compare-skip discipline: read `get_schedules` (or the network envelope's `power_saving` fields) first, and only issue this write when the stored settings differ from the desired ones. Never retry a failed write in a loop.
+**Note:** `enable` is live-verified 2026-12-30 by read-back on one network: true and false both matched. No restart was seen in that test, which watched for about ten minutes with power saving on and five minutes after the restore. That isn't a guarantee for other networks.
+
+**Warning:** The "unverified write" tag covers `power_saving_schedule_enabled`, which hasn't been confirmed against a live network. A call that supplies it logs a warning before the request; a call with only `enable` doesn't. For either field, follow the read-compare-skip discipline: read `get_schedules` (or the network envelope's `power_saving` fields) first, and only issue this write when the stored settings differ from the desired ones. Never retry a failed write in a loop.
 
 Called by [`EeroClient.set_power_saving`](/reference/client/power-saving/#set_power_saving).
 
