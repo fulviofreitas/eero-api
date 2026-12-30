@@ -48,7 +48,7 @@ Most of the SDK's loggers redact session tokens, passwords, email addresses, pho
 
 ### Writes are never retried
 
-Some settings writes restart every eero on the network. A DNS change, for example, takes the whole mesh offline for several minutes. The SDK documents which writes are known to do this, logs a warning before writes whose side effects aren't fully characterized, and never retries a write by itself. To change settings safely, read the current value, compare it with the value you want, and write only when they differ. For the full pattern, see [Network settings](/guides/network-settings/).
+Some settings writes restart every eero on the network. A DNS change, for example, takes the whole mesh offline for several minutes. The SDK documents which writes are known to do this, logs a warning before most of them and before writes whose side effects aren't fully characterized, and never retries a write by itself. To change settings safely, read the current value, compare it with the value you want, and write only when they differ. For the full pattern, see [Network settings](/guides/network-settings/).
 
 ## Choose an entry point
 

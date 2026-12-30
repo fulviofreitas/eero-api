@@ -1,6 +1,6 @@
 """Shared write-safety helpers for domain API write methods.
 
-Single home for two small pieces of plumbing every write-capable domain
+Single home for three small pieces of plumbing every write-capable domain
 module in this package needs and that must stay byte-for-byte identical
 across modules:
 
@@ -11,6 +11,9 @@ across modules:
   before issuing the request, instead of hand-rolling their own log
   line, so the wording and log level are identical everywhere it
   appears.
+* :func:`warn_mesh_restart` -- the one WARNING line a write logs when it is
+  confirmed, on a live network, to restart every eero. Used instead of
+  :func:`warn_uncharacterised_write`, never together with it.
 * :func:`as_envelope` -- the single hand-off point through which domain
   modules pass the read-only ``Mapping[str, Any]`` they accept for their
   ``parent`` keyword argument (chosen to signal, at the type level, that
@@ -72,6 +75,32 @@ def warn_uncharacterised_write(logger: _Logger, operation: str) -> None:
     )
 
 
+def warn_mesh_restart(logger: _Logger, operation: str) -> None:
+    """Log one WARNING before issuing a write confirmed to restart every eero.
+
+    For writes that are live-verified, both that the value applies and that
+    the whole mesh restarts as a result (the DNS writes and the MLO mode
+    write). The message keeps the ``Issuing write (`` prefix of
+    `warn_uncharacterised_write`, so one log filter matches both.
+
+    Args:
+        logger: The calling module's logger.
+        operation: A short, human-readable description of the write, under
+            the same rules as in `warn_uncharacterised_write`: never a
+            caller-supplied identifier.
+
+    Returns:
+        None.
+    """
+    logger.warning(
+        "Issuing write (%s): this write restarts every eero on the network, "
+        "and clients lose connectivity while it does. Read the current state "
+        "first and skip the write when it already matches -- never retry "
+        "a failed write in a loop.",
+        operation,
+    )
+
+
 def as_envelope(parent: Optional[Mapping[str, Any]]) -> Optional[Envelope]:
     """Hand a read-only ``parent`` mapping to the link helpers unchanged.
 
@@ -92,4 +121,4 @@ def as_envelope(parent: Optional[Mapping[str, Any]]) -> Optional[Envelope]:
     return parent
 
 
-__all__ = ["as_envelope", "warn_uncharacterised_write"]
+__all__ = ["as_envelope", "warn_mesh_restart", "warn_uncharacterised_write"]

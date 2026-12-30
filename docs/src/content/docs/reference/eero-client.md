@@ -343,11 +343,11 @@ The API methods are grouped by the [`EeroAPI` domain](/reference/eero-api/#domai
 | [`wpa3`](/reference/client/wpa3/) | 2 | `api.wpa3` | Per-band WPA3 |
 
 :::danger[Some writes restart every eero]
-Every DNS write and [`set_dhcp()`](/reference/client/dhcp/#set_dhcp) restart every eero on the network, and all clients lose connectivity. These methods have the <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> tag. Other setters, including several security, DHCP, WAN, subnet, and power-saving setters, have the <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> tag.
+Every DNS write, [`set_dhcp()`](/reference/client/dhcp/#set_dhcp), and [`set_mlo_mode()`](/reference/client/security/#set_mlo_mode) restart every eero on the network, and all clients lose connectivity. These methods have the <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> tag. Other setters, including several security, DHCP, WAN, and subnet setters, have the <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> tag.
 
 - Read the current value first, and write only when it differs from the value you want.
 - Never retry these writes in a loop.
-- Treat a 200 response as "accepted", not "applied". The restart follows minutes later.
+- Treat a 200 response as "accepted", not "applied". The restart follows the response: minutes later for DNS and DHCP writes, and within seconds for `set_mlo_mode()` in testing.
 :::
 
 ### Convenience methods

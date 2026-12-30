@@ -12,19 +12,19 @@ Access `DnsAPI` as `api.dns` on an [`EeroAPI`](/reference/eero-api/) instance; e
 
 | Method | Description |
 |---|---|
-| [`clear_custom_dns`](#clear_custom_dns) | Switch DNS back to automatic. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`clear_custom_dns`](#clear_custom_dns) | Switch DNS back to automatic. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> |
 | [`get_dns_settings`](#get_dns_settings) | Get DNS configuration for a network. |
-| [`set_custom_dns`](#set_custom_dns) | Set custom DNS servers from a mixed list. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
-| [`set_custom_dns_ipv4`](#set_custom_dns_ipv4) | Set the IPv4 custom DNS servers, leaving IPv6 untouched. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
-| [`set_custom_dns_ipv6`](#set_custom_dns_ipv6) | Set the IPv6 custom DNS servers, leaving IPv4 untouched. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
-| [`set_dns_caching`](#set_dns_caching) | Enable or disable DNS caching. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
-| [`set_dns_mode`](#set_dns_mode) | Set DNS mode for the network. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_custom_dns`](#set_custom_dns) | Set custom DNS servers from a mixed list. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> |
+| [`set_custom_dns_ipv4`](#set_custom_dns_ipv4) | Set the IPv4 custom DNS servers, leaving IPv6 untouched. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> |
+| [`set_custom_dns_ipv6`](#set_custom_dns_ipv6) | Set the IPv6 custom DNS servers, leaving IPv4 untouched. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> |
+| [`set_dns_caching`](#set_dns_caching) | Enable or disable DNS caching. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> |
+| [`set_dns_mode`](#set_dns_mode) | Set DNS mode for the network. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> |
 
 ## Reference
 
 ### clear_custom_dns
 
-<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span>
 
 Switch DNS back to automatic.
 
@@ -97,7 +97,7 @@ Called by [`EeroClient.get_dns_settings`](/reference/client/dns/#get_dns_setting
 
 ### set_custom_dns
 
-<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span>
 
 Set custom DNS servers from a mixed list.
 
@@ -138,7 +138,7 @@ Called by [`EeroClient.set_custom_dns`](/reference/client/dns/#set_custom_dns).
 
 ### set_custom_dns_ipv4
 
-<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span>
 
 Set the IPv4 custom DNS servers, leaving IPv6 untouched.
 
@@ -175,7 +175,7 @@ Called by [`EeroClient.set_custom_dns_ipv4`](/reference/client/dns/#set_custom_d
 
 ### set_custom_dns_ipv6
 
-<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span>
 
 Set the IPv6 custom DNS servers, leaving IPv4 untouched.
 
@@ -214,7 +214,7 @@ Called by [`EeroClient.set_custom_dns_ipv6`](/reference/client/dns/#set_custom_d
 
 ### set_dns_caching
 
-<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span>
 
 Enable or disable DNS caching.
 
@@ -250,7 +250,7 @@ Called by [`EeroClient.set_dns_caching`](/reference/client/dns/#set_dns_caching)
 
 ### set_dns_mode
 
-<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span>
 
 Set DNS mode for the network.
 

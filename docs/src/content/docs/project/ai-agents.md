@@ -65,7 +65,8 @@ Rules:
 4. Only call methods and parameters that exist in the documentation. On EeroClient, network_id
    is an optional trailing argument; on EeroAPI domain methods, it is the required first argument.
 5. Never retry a write in a loop or automatically. Retry only reads.
-6. DNS and DHCP writes restart every eero on the network, and other settings writes might too.
+6. DNS, DHCP, and MLO mode writes restart every eero on the network, and other settings writes
+   might too.
    Before any settings write, read the current value, compare it with the desired value,
    and write only when they differ. Write once.
 7. An HTTP 200 response means the API accepted a write, not that it applied it.

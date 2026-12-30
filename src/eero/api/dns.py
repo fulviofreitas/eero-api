@@ -50,7 +50,7 @@ from typing import Any, Dict, List, Mapping, Optional
 from ..const import API_ENDPOINT, API_VERSION_DEFAULT
 from ..exceptions import EeroAuthenticationException, EeroValidationException
 from ._params import resolve_network_url
-from ._writes import as_envelope, warn_uncharacterised_write
+from ._writes import as_envelope, warn_mesh_restart
 from .auth import AuthAPI
 from .base import AuthenticatedAPI
 from .links import sub_resource_url
@@ -205,7 +205,7 @@ class DnsAPI(AuthenticatedAPI):
             parent: The cached network envelope, if the caller has one.
                 Never mutated.
         """
-        warn_uncharacterised_write(_LOGGER, "write DNS settings for network — reboots every eero")
+        warn_mesh_restart(_LOGGER, "write DNS settings for network")
         auth_token = await self._auth_api.get_auth_token()
         if not auth_token:
             raise EeroAuthenticationException("Not authenticated")

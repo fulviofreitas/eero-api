@@ -876,10 +876,8 @@ class TestSetProfileContentFilters:
         mock_session.request.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_warns_uncharacterised_write_once_without_identifiers(
-        self, dns_policies_api, mock_session, caplog
-    ):
-        """Test exactly one warning is logged and it carries no network or profile id."""
+    async def test_does_not_warn(self, dns_policies_api, mock_session, caplog):
+        """Test the live-verified (2026-12-30) write logs no warning."""
         mock_session.request.return_value = create_mock_response(200, api_success_response({}))
 
         with caplog.at_level(logging.WARNING):
@@ -887,10 +885,8 @@ class TestSetProfileContentFilters:
                 "network_123", "profile_1", {"safe_search_enabled": True}
             )
 
-        matches = [m for m in caplog.messages if "set content filters for profile on network" in m]
-        assert len(matches) == 1
-        assert "network_123" not in matches[0]
-        assert "profile_1" not in matches[0]
+        mock_session.request.assert_called_once()
+        assert not caplog.messages
 
     @pytest.mark.asyncio
     async def test_premium_refusal_raises(self, dns_policies_api, mock_session):

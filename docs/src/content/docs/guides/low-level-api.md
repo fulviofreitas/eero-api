@@ -116,7 +116,7 @@ Some domain methods take an optional keyword-only `parent=` argument: the respon
 
 The write rules for `EeroClient` apply here too:
 
-- DNS and DHCP writes restart every eero, and several other settings writes might.
+- DNS, DHCP, and MLO mode writes restart every eero, and several other settings writes might.
 - HTTP 200 means that the API accepted the request, not that the change applied.
 
 For details, see [Network settings](/guides/network-settings/).

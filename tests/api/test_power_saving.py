@@ -1,8 +1,9 @@
 """Tests for PowerSavingAPI module.
 
 Tests cover:
-- set_power_saving: only-given-keys, no-field rejection, the
-  uncharacterised-write warning
+- set_power_saving: only-given-keys, no-field rejection, and the
+  uncharacterised-write warning only when the schedule switch is supplied
+  (`enable` alone is live-verified 2026-12-30)
 - get_schedules: verified read
 - create_schedule / update_schedule / delete_schedule: JSON bodies, URL
   construction, day-name normalisation, and no uncharacterised-write
@@ -47,23 +48,60 @@ class TestPowerSavingAPISetPowerSaving:
     """Tests for set_power_saving method."""
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("field", ["enable", "power_saving_schedule_enabled"])
+    @pytest.mark.parametrize("value", [True, False])
     async def test_set_power_saving_sends_only_given_fields(
-        self, power_saving_api, mock_session, caplog
+        self, power_saving_api, mock_session, field, value
     ):
-        """Test set_power_saving PUTs only the supplied fields and warns."""
+        """Test set_power_saving PUTs only the supplied fields."""
         mock_session.request.return_value = create_mock_response(
             200, {"meta": {"code": 200}, "data": {}}
         )
 
-        with caplog.at_level(logging.WARNING):
-            result = await power_saving_api.set_power_saving("network_123", enable=True)
+        result = await power_saving_api.set_power_saving("network_123", **{field: value})
 
         assert "meta" in result
         call_args = mock_session.request.call_args
         assert call_args.args[0] == "PUT"
         assert call_args.args[1].endswith("/2.2/networks/network_123/power_saving")
-        assert call_args.kwargs["json"] == {"enable": True}
-        assert any("set power saving for network" in message for message in caplog.messages)
+        assert call_args.kwargs["json"] == {field: value}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("enable", [True, False])
+    async def test_enable_alone_does_not_warn(self, power_saving_api, mock_session, caplog, enable):
+        """Test the live-verified `enable` field on its own logs no warning."""
+        mock_session.request.return_value = create_mock_response(
+            200, {"meta": {"code": 200}, "data": {}}
+        )
+
+        with caplog.at_level(logging.WARNING):
+            await power_saving_api.set_power_saving("network_123", enable=enable)
+
+        mock_session.request.assert_called_once()
+        assert not caplog.messages
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"power_saving_schedule_enabled": True},
+            {"power_saving_schedule_enabled": False},
+            {"enable": True, "power_saving_schedule_enabled": False},
+        ],
+    )
+    async def test_schedule_switch_warns_once(self, power_saving_api, mock_session, caplog, fields):
+        """Test any call that supplies the untested schedule switch warns exactly once."""
+        mock_session.request.return_value = create_mock_response(
+            200, {"meta": {"code": 200}, "data": {}}
+        )
+
+        with caplog.at_level(logging.WARNING):
+            await power_saving_api.set_power_saving("network_123", **fields)
+
+        warnings = [m for m in caplog.messages if "not been fully characterised" in m]
+        assert len(warnings) == 1
+        assert "set power saving for network" in warnings[0]
+        assert "network_123" not in warnings[0]
 
     @pytest.mark.asyncio
     async def test_set_power_saving_sends_both_fields(self, power_saving_api, mock_session):

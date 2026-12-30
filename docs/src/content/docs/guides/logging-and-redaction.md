@@ -43,9 +43,17 @@ Many write methods log one `WARNING` from their module's logger right before the
 Issuing write (set network name for network): its side effects have not been fully characterised against a live network. Read the current state first and skip the write when it already matches -- never retry a failed write in a loop.
 ```
 
-The warning marks writes whose full effects aren't confirmed on a live network, such as whether they restart the mesh (every eero, or access point, in the network) or disconnect devices. The text in parentheses names the operation and the kind of resource. By design, the warning doesn't include your network ID, MAC addresses, or any other identifier. Each method's reference entry says whether the method logs this warning.
+This warning marks writes whose full effects aren't confirmed on a live network, such as whether they restart the mesh (every eero, or access point, in the network) or disconnect devices.
 
-The warning is advice, not an error. After your code follows the [read-compare-write pattern](/guides/network-settings/#the-safe-write-pattern) for a call, you can filter the warning out:
+The DNS writes and `set_mlo_mode()` are confirmed to restart the mesh, so they log a different message:
+
+```text
+Issuing write (set MLO mode for network): this write restarts every eero on the network, and clients lose connectivity while it does. Read the current state first and skip the write when it already matches -- never retry a failed write in a loop.
+```
+
+In both messages, the text in parentheses names the operation and the kind of resource. By design, neither message includes your network ID, MAC addresses, or any other identifier. Each method's reference entry says whether the method logs a warning.
+
+The warning is advice, not an error. After your code follows the [read-compare-write pattern](/guides/network-settings/#the-safe-write-pattern) for a call, you can filter both messages out:
 
 ```python title="quiet_write_warnings.py"
 import logging

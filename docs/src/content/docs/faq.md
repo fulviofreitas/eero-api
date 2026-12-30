@@ -112,9 +112,10 @@ These writes restart eeros:
 
 - **Every DNS write** restarts every eero.
 - **`set_dhcp()`** restarts every eero, with an outage of about eight minutes.
+- **`set_mlo_mode()`** restarts every eero. In a test on one network, internet access was down for about one minute.
 - **`reboot_network()`** and **firmware updates** restart every eero.
 - **`reboot_eero()`** restarts one eero.
-- **Writes tagged "may restart mesh"**, including the security and IPv6 settings and some DHCP and WAN settings, might restart every eero. Their effect isn't confirmed.
+- **Writes tagged "may restart mesh"**, including most security and IPv6 settings and some DHCP and WAN settings, might restart every eero. Their effect isn't confirmed.
 
 The method reference pages tag each of these methods. See [Network settings](/guides/network-settings/).
 
@@ -124,7 +125,7 @@ A 200 response means the API accepted the request. It doesn't prove that the cha
 
 ### Why does the SDK log a warning before some writes?
 
-The warning marks writes whose side effects aren't fully confirmed on a live network. It reminds you to read the current value first, skip the write when nothing would change, and never retry in a loop. See [Logging and redaction](/guides/logging-and-redaction/).
+The warning marks writes whose side effects aren't fully confirmed on a live network, or that are confirmed to restart every eero. The message says which. It reminds you to read the current value first, skip the write when nothing would change, and never retry in a loop. See [Logging and redaction](/guides/logging-and-redaction/).
 
 ### How do I pause a device or a group of devices?
 
@@ -132,4 +133,4 @@ Use `pause_device()` for one device. For a group, put the devices in a profile a
 
 ### Do content filters work?
 
-Not verified. Content filtering is an Eero Plus feature, and the SDK's content-filter writes aren't verified against a live network. Without a subscription, a write can raise `EeroPremiumRequiredException`, or return 200 and change nothing, so always read the value back. See [Profiles and schedules](/guides/profiles-and-schedules/).
+Partly verified. In a test on 2026-12-30 on one network with Eero Plus, `set_profile_content_filters()` stored all ten flags correctly. Actual blocking was confirmed only for `block_streaming_content`. The SDK's other filtering writes, such as `set_profile_blocked_applications()`, aren't verified against a live network. Content filtering is an Eero Plus feature. Without a subscription, a write can raise `EeroPremiumRequiredException`, or return 200 and change nothing, so always read the value back. See [Profiles and schedules](/guides/profiles-and-schedules/).

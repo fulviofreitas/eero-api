@@ -238,7 +238,7 @@ The DNS-policy methods control filtering for each profile:
 - [`set_profile_content_filters(profile_id, filters)`](/reference/client/dns-policies/#set_profile_content_filters) sets content-category filters from a mapping of flag names to booleans.
 - [`set_profile_blocked_applications(profile_id, applications)`](/reference/client/dns-policies/#set_profile_blocked_applications) sets the applications that are blocked for a profile.
 
-These methods need an explicit `network_id` or a preferred network. Their writes aren't verified against a live network.
+These methods need an explicit `network_id` or a preferred network. `set_profile_content_filters()` is verified by read-back on one network with Eero Plus: all ten flags were stored correctly, but actual blocking was confirmed only for `block_streaming_content`. `set_profile_blocked_applications()` isn't verified against a live network.
 
 Content filtering is an Eero Plus feature. Without a subscription, a write can raise `EeroPremiumRequiredException`, or it can return HTTP 200 and change nothing. Filtering applies only when the network's DNS-policy subsystem is on, which the network resource reports in `data.premium_dns.dns_policies_enabled`. Read the current settings first, send only the flags that differ, and read the settings back afterward. For details on each method, see the [`dns-policies` reference](/reference/client/dns-policies/).
 
