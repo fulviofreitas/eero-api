@@ -6076,10 +6076,13 @@ class TestEeroAndDeviceCacheNetworkSpellings:
         assert second["data"][0]["led_on"] is False
         assert client._api.eeros.get_eeros.await_count == 2
 
-    async def test_eero_parent_kwargs_hits_cache_across_network_spellings(self, client):
+    @pytest.mark.parametrize("lookup_network", NETWORK_SPELLINGS, ids=["id", "path", "url"])
+    async def test_eero_parent_kwargs_hits_cache_across_network_spellings(
+        self, client, lookup_network
+    ):
         """Node-level parent lookup finds an eero cached under a different network spelling."""
         await client.get_eeros(network_id="/2.2/networks/n1")
-        parent = client._eero_parent_kwargs("n1", "e1")
+        parent = client._eero_parent_kwargs(lookup_network, "e1")
         assert "parent" in parent
         assert parent["parent"]["serial"] == "s1"
 
