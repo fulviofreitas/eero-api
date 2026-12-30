@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.5.5](https://github.com/fulviofreitas/eero-api/compare/v8.5.4...v8.5.5) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **cache:** canonicalise network id in eero and device cache keys ([#252](https://github.com/fulviofreitas/eero-api/issues/252)) ([6e96929](https://github.com/fulviofreitas/eero-api/commit/6e969298c7f1c6b5d3029f25765eedfdc97c7f08))
+
+### 📚 Documentation
+
+* fit code blocks better on phones ([#256](https://github.com/fulviofreitas/eero-api/issues/256)) ([60b16d9](https://github.com/fulviofreitas/eero-api/commit/60b16d931cdf4e83b6cce567294275a985d76121))
+* remove unused font feature settings ([#257](https://github.com/fulviofreitas/eero-api/issues/257)) ([a21e8b0](https://github.com/fulviofreitas/eero-api/commit/a21e8b0d847213d761683840652677c3a65230d4))
+
 ## [8.5.4](https://github.com/fulviofreitas/eero-api/compare/v8.5.3...v8.5.4) (2026-12-28)
 
 ### 🐛 Bug Fixes
