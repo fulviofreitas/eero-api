@@ -332,3 +332,9 @@ no servers supplied; use clear_custom_dns() to switch to automatic DNS
 **Cause:** the SDK logs this WARNING once before each write whose side effects aren't fully characterized. The methods that log it have the <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> tag.
 
 **Fix:** read the current state first, skip the write when it already matches, and never retry a failed write in a loop. After you follow this pattern, you can filter the warning out of your logs. See [Logging and redaction](/guides/logging-and-redaction/).
+
+### `Issuing write (...): this write restarts every eero on the network, and clients lose connectivity while it does.`
+
+**Cause:** the SDK logs this WARNING once before each DNS write and each `set_mlo_mode()` call, because they're confirmed to restart the mesh. These methods have the <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> tag.
+
+**Fix:** read the current state first, skip the write when it already matches, and never retry a failed write in a loop.

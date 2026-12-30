@@ -125,7 +125,7 @@ A 200 response means the API accepted the request. It doesn't prove that the cha
 
 ### Why does the SDK log a warning before some writes?
 
-The warning marks writes whose side effects aren't fully confirmed on a live network. It reminds you to read the current value first, skip the write when nothing would change, and never retry in a loop. See [Logging and redaction](/guides/logging-and-redaction/).
+The warning marks writes whose side effects aren't fully confirmed on a live network, or that are confirmed to restart every eero. The message says which. It reminds you to read the current value first, skip the write when nothing would change, and never retry in a loop. See [Logging and redaction](/guides/logging-and-redaction/).
 
 ### How do I pause a device or a group of devices?
 

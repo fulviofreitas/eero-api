@@ -585,7 +585,8 @@ class TestRebootWarning:
             await dns_api.set_custom_dns("net123", ["1.1.1.1"])
 
         assert any(
-            record.levelno == logging.WARNING and "reboot" in record.getMessage().lower()
+            record.levelno == logging.WARNING
+            and "this write restarts every eero" in record.getMessage()
             for record in caplog.records
         )
 
@@ -602,11 +603,14 @@ class TestRebootWarning:
         ],
     )
     async def test_every_write_path_warns(self, dns_api, mock_session, caplog, call):
-        """Test no write path reaches the network without warning first."""
+        """Test every write path logs exactly one warning, stating the restart as fact."""
         with caplog.at_level(logging.WARNING, logger="eero.api.dns"):
             await call(dns_api)
 
-        assert any("reboot" in r.getMessage().lower() for r in caplog.records)
+        assert len(caplog.messages) == 1
+        assert "this write restarts every eero" in caplog.messages[0]
+        assert "characterised" not in caplog.messages[0]
+        assert "net123" not in caplog.messages[0]
 
     @pytest.mark.asyncio
     async def test_reads_do_not_warn(self, dns_api, mock_session, caplog):

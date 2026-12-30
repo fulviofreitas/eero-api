@@ -408,7 +408,7 @@ class TestSecurityAPISetMloMode:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("mode", ["disabled", "single", "multi"])
     async def test_set_mlo_mode_sends_json(self, security_api, mock_session, caplog, mode):
-        """Test set_mlo_mode PUTs the mode and warns once that it reboots every eero."""
+        """Test set_mlo_mode PUTs the mode and warns once that it restarts every eero."""
         mock_session.request.return_value = create_mock_response(
             200, {"meta": {"code": 200}, "data": {}}
         )
@@ -424,8 +424,8 @@ class TestSecurityAPISetMloMode:
         warnings = [m for m in caplog.messages if "set MLO mode for network" in m]
         assert len(warnings) == 1
         # Confirmed live on 2026-12-30, so the wording must not hedge.
-        assert "reboots every eero" in warnings[0]
-        assert "may reboot" not in warnings[0]
+        assert "this write restarts every eero" in warnings[0]
+        assert "characterised" not in warnings[0]
         assert "network_123" not in warnings[0]
 
     @pytest.mark.asyncio

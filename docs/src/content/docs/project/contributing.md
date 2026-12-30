@@ -102,7 +102,7 @@ Tests mirror the source layout: `tests/api/test_<domain>.py` tests `src/eero/api
 - **`network_id` placement.** It's the required first argument on `EeroAPI` domain methods and an optional trailing argument on `EeroClient` methods.
 - **Naming.** Use `snake_case` for functions and modules, `PascalCase` for classes, and `SCREAMING_SNAKE_CASE` for constants.
 - **No secrets in logs.** Log through the helpers in `src/eero/logging.py`. See [Logging and redaction](/guides/logging-and-redaction/).
-- **Verified writes.** A write that isn't verified against a live network must log a warning before the SDK sends it. Never add automatic retries to a write.
+- **Verified writes.** A write that isn't verified against a live network must log a warning before the SDK sends it, and so must a write that's confirmed to restart every eero. Never add automatic retries to a write.
 
 ## Add a domain API
 

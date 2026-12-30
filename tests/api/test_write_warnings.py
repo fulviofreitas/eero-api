@@ -11,6 +11,8 @@ mocked transport, with placeholder arguments. Each such method must either:
 
 * Emit `eero.api._writes.warn_uncharacterised_write`'s WARNING (directly, or
   by delegating to another method that does) before issuing its request, or
+* Be listed in `_MESH_RESTART_WRITES` and emit
+  `eero.api._writes.warn_mesh_restart`'s WARNING instead, or
 * Be listed in `_VERIFIED_WRITE_ALLOWLIST` below, with a comment citing the
   issue/commit that live-verified it.
 
@@ -178,6 +180,25 @@ _VERIFIED_WRITE_ALLOWLIST = {
     # about ten minutes on, five minutes after the restore).
     ("SecurityAPI", "set_fast_transition"),
 }
+
+# Writes confirmed on a live network both to apply and to restart every eero.
+# They log the restart warning instead of the uncharacterised-write one.
+_MESH_RESTART_WRITES = {
+    # dns.py: live-verified 2026-09-12 by read-back (IPv4 and IPv6 servers,
+    # mode, caching); every eero restarted about five minutes later.
+    ("DnsAPI", "set_dns_caching"),
+    ("DnsAPI", "set_custom_dns"),
+    ("DnsAPI", "set_custom_dns_ipv4"),
+    ("DnsAPI", "set_custom_dns_ipv6"),
+    ("DnsAPI", "clear_custom_dns"),
+    ("DnsAPI", "set_dns_mode"),
+    # security.py: live-verified 2026-12-30 by read-back ("disabled" to
+    # "multi" and back); each write restarted all four eeros.
+    ("SecurityAPI", "set_mlo_mode"),
+}
+
+_UNCHARACTERISED_TEXT = "not been fully characterised"
+_RESTART_TEXT = "restarts every eero on the network"
 
 # Per-(method name, parameter name) placeholder overrides for parameters
 # whose value is validated against a fixed, small vocabulary *before* the
@@ -379,9 +400,7 @@ class TestEveryWriteWarnsOrIsAllowlisted:
     @pytest.mark.parametrize(
         "cls, method_name", _CASES, ids=[f"{c.__name__}.{m}" for c, m in _CASES]
     )
-    async def test_write_emits_uncharacterised_write_warning(
-        self, _mocked_transport, caplog, cls, method_name
-    ):
+    async def test_write_emits_the_right_warning(self, _mocked_transport, caplog, cls, method_name):
         instance = _make_instance(cls)
         method = getattr(instance, method_name)
         kwargs = _build_call_kwargs(getattr(cls, method_name))
@@ -401,20 +420,26 @@ class TestEveryWriteWarnsOrIsAllowlisted:
                 # the warning already fired before the failure.
                 pass
 
-        warnings = [
-            record.getMessage()
-            for record in caplog.records
-            if "not been fully characterised" in record.getMessage()
-        ]
+        restarts = (cls.__name__, method_name) in _MESH_RESTART_WRITES
+        expected, other = (
+            (_RESTART_TEXT, _UNCHARACTERISED_TEXT)
+            if restarts
+            else (_UNCHARACTERISED_TEXT, _RESTART_TEXT)
+        )
+        assert not any(other in message for message in caplog.messages), (
+            f"{cls.__name__}.{method_name} logged the wrong write warning; "
+            "see `_MESH_RESTART_WRITES`."
+        )
+        warnings = [message for message in caplog.messages if expected in message]
         assert not any(_DEFAULT_STRING_PLACEHOLDER in message for message in warnings), (
             f"{cls.__name__}.{method_name} interpolated a caller-supplied "
-            "identifier into its uncharacterised-write warning. The "
+            "identifier into its write warning. The "
             "`operation` string must name the operation and the kind of "
             "resource only; identifiers never belong in a WARNING line."
         )
         assert warnings, (
             f"{cls.__name__}.{method_name} issued a write without the "
-            "uncharacterised-write warning. Either add a "
+            "expected write warning. Either add a "
             "`warn_uncharacterised_write` call before its request, or add "
             "it to `_VERIFIED_WRITE_ALLOWLIST` with a citation proving it "
             "is live-verified."
@@ -444,8 +469,8 @@ _STILL_WARNING = [
     ("ProfilesAPI", "set_profile_devices"),
     # Warns only when `power_saving_schedule_enabled` is supplied.
     ("PowerSavingAPI", "set_power_saving"),
-    # Live-verified 2026-12-30 to restart every eero, so it keeps warning.
-    ("SecurityAPI", "set_mlo_mode"),
+    # Live-verified, but they restart every eero, so they keep a warning.
+    *sorted(_MESH_RESTART_WRITES),
     # Not part of the 2026-12-30 verification.
     ("DnsPoliciesAPI", "set_network_ad_block"),
     ("SecurityAPI", "set_wpa3"),

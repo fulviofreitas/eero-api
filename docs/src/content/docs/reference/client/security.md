@@ -18,7 +18,7 @@ These are `EeroClient` methods that wrap [`api.security`](/reference/domains/sec
 | [`set_fast_transition`](#set_fast_transition) | Set fast transition. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> |
 | [`set_ipv6`](#set_ipv6) | Set IPv6. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 | [`set_ipv6_upstream`](#set_ipv6_upstream) | Set upstream (WAN-side) IPv6 only. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
-| [`set_mlo_mode`](#set_mlo_mode) | Set multi-link operation mode. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
+| [`set_mlo_mode`](#set_mlo_mode) | Set multi-link operation mode. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> |
 | [`set_passpoint_enabled`](#set_passpoint_enabled) | Enable or disable Passpoint. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 | [`set_proxied_nodes`](#set_proxied_nodes) | Enable or disable proxied nodes. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
 | [`set_upnp`](#set_upnp) | Set UPnP. <span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--may-reboot" title="Side effects not characterized; may restart every eero">may restart mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span> |
@@ -203,7 +203,7 @@ Wraps [`api.security.set_ipv6_upstream`](/reference/domains/security/#set_ipv6_u
 
 ### set_mlo_mode
 
-<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span> <span class="api-tag api-tag--unverified" title="Logs a WARNING: side effects not fully characterized">unverified write</span>
+<span class="api-tag api-tag--write" title="Changes state on the network or account">write</span> <span class="api-tag api-tag--reboot" title="Restarts every eero on the network">restarts mesh</span>
 
 Set multi-link operation mode.
 
@@ -227,7 +227,7 @@ Every eero on the network restarts and connected clients disconnect. Make the wr
 
 **Returns:** `Dict[str, Any]`: the raw API response.
 
-**Warning:** This write restarts every eero on the network. Read the current configuration first, skip the write when it already matches, and never retry a failed write in a loop. The "unverified write" tag means that the method still logs a warning before it sends the request, as the DNS writes do.
+**Warning:** This write restarts every eero on the network. Read the current configuration first, skip the write when it already matches, and never retry a failed write in a loop. The method logs a restart warning before it sends the request, as the DNS writes do.
 
 Live-verified 2026-12-30 by read-back on one network (two eero Max 7 and two eero Pro 6, all wired, firmware v7.18.4-306): `"disabled"` to `"multi"` and back both matched within seconds, and each write restarted all four eeros. The eeros left green status within seconds, internet access was down for about one minute, and client counts were back to normal by the end of each watch.
 

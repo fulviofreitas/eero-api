@@ -9,7 +9,7 @@ from typing import Any, Dict, Mapping, Optional
 
 from ..const import API_ENDPOINT
 from ..exceptions import EeroAuthenticationException, EeroValidationException
-from ._writes import as_envelope, warn_uncharacterised_write
+from ._writes import as_envelope, warn_mesh_restart, warn_uncharacterised_write
 from .auth import AuthAPI
 from .base import AuthenticatedAPI
 from .links import Envelope, resource_url, self_url, sub_resource_url
@@ -490,7 +490,7 @@ class SecurityAPI(AuthenticatedAPI):
         url = sub_resource_url(
             network_id, "networks/{id}/mlo_mode", link="mlo_mode", parent=as_envelope(parent)
         )
-        warn_uncharacterised_write(_LOGGER, "set MLO mode for network — reboots every eero")
+        warn_mesh_restart(_LOGGER, "set MLO mode for network")
         return await self.put(url, auth_token=auth_token, json={"mlo_mode": mode})
 
     async def get_fast_transition(
