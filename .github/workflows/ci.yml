@@ -61,10 +61,11 @@ jobs:
           DOCS_SITE: '^docs/|^\.github/workflows/(ci|deploy)\.yml$'
         run: |
           # Fall back to the full pipeline on manual runs, new branches or an unreachable base
+          # --no-renames lists both paths of a moved file
           code=true
           docs=true
           if [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" && -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] \
-            && changed=$(git diff --name-only "$BASE_SHA" HEAD) && [[ -n "$changed" ]]; then
+            && changed=$(git diff --no-renames --name-only "$BASE_SHA" HEAD) && [[ -n "$changed" ]]; then
             grep -qvE "$DOCS_ONLY" <<< "$changed" || code=false
             grep -qE "$DOCS_SITE" <<< "$changed" || docs=false
           fi
