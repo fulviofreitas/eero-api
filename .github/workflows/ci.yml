@@ -2,6 +2,7 @@
 # 🧪 Continuous Integration Pipeline
 # ============================================================================
 # Chain: Commit Lint → Lint & Format → [Type Check ‖ Security ‖ Tests] → CI Success
+# Docs: pull requests that change docs/ also build the site (Docs Build → CI Success)
 #
 # All reusable actions are sourced from fulviofreitas/workflow-arsenal
 # ============================================================================
@@ -41,6 +42,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      docs: ${{ steps.filter.outputs.docs }}
 
     steps:
       - name: 📥 Checkout repository
@@ -49,22 +51,26 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: 🔎 Check for non-docs changes
+      - name: 🔎 Classify changed paths
         id: filter
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           # Paths that cannot affect lint, tests or the build; any other path runs the full pipeline
           DOCS_ONLY: '^[^/]+\.md$|^\.github/.+\.md$|^\.github/ISSUE_TEMPLATE/|^docs/|^LICENSE$'
+          # Paths that can break the docs site build, including the workflows that build it
+          DOCS_SITE: '^docs/|^\.github/workflows/(ci|deploy)\.yml$'
         run: |
           # Fall back to the full pipeline on manual runs, new branches or an unreachable base
           code=true
+          docs=true
           if [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" && -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] \
-            && changed=$(git diff --name-only "$BASE_SHA" HEAD) && [[ -n "$changed" ]] \
-            && ! grep -qvE "$DOCS_ONLY" <<< "$changed"; then
-            code=false
+            && changed=$(git diff --name-only "$BASE_SHA" HEAD) && [[ -n "$changed" ]]; then
+            grep -qvE "$DOCS_ONLY" <<< "$changed" || code=false
+            grep -qE "$DOCS_SITE" <<< "$changed" || docs=false
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "Code changes: $code"
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+          echo "Code changes: $code, docs site changes: $docs"
           printf '%s\n' "${changed:-}"
 
   # ============================================================================
@@ -205,12 +211,53 @@ jobs:
           src-path: "src/eero"
 
   # ============================================================================
+  # 🌐 Docs Build (pull requests that change the docs site)
+  # ============================================================================
+  # Skipped on push to master: deploy.yml builds the site there, and a docs
+  # failure in this workflow would also block the release that follows it.
+  docs-build:
+    name: 🌐 Docs Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [commitlint, changes]
+    if: github.event_name != 'push' && needs.changes.outputs.docs == 'true'
+
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Use the same Node version as deploy.yml, which publishes this build.
+      - name: 🟢 Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: 📦 Install dependencies
+        working-directory: docs
+        run: npm ci
+
+      - name: 🏗️ Build site
+        working-directory: docs
+        run: npm run build
+
+      # Pagefind can fail without failing the build, which leaves search broken.
+      - name: 🔎 Check build output
+        working-directory: docs/dist
+        run: |
+          test -s index.html
+          test -s pagefind/pagefind.js
+          jq -e '[.languages[].page_count] | add > 0' pagefind/pagefind-entry.json
+
+  # ============================================================================
   # 4️⃣ CI Success Gate (Final - depends on all parallel jobs)
   # ============================================================================
   ci-success:
     name: ✅ CI Success
     runs-on: ubuntu-latest
-    needs: [changes, commitlint, lint, type-check, test, security]
+    needs: [changes, commitlint, lint, type-check, test, security, docs-build]
     if: always()
 
     steps:
@@ -223,11 +270,18 @@ jobs:
           TYPECHECK: ${{ needs.type-check.result }}
           TEST: ${{ needs.test.result }}
           SECURITY: ${{ needs.security.result }}
+          DOCS_BUILD: ${{ needs.docs-build.result }}
         run: |
-          # Docs-only change: only Commit Lint ran, everything else was skipped on purpose
+          # "skipped" is fine: the job only runs for pull requests that change the docs site
+          if [[ "$DOCS_BUILD" != "success" && "$DOCS_BUILD" != "skipped" ]]; then
+            echo "❌ Docs build: ${DOCS_BUILD}" >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
+
+          # Docs-only change: only Commit Lint and Docs Build ran, everything else was skipped on purpose
           if [[ "$CHANGES_RESULT" == "success" && "$CODE_CHANGED" == "false" ]]; then
             echo "## 🧪 CI Pipeline Summary" >> $GITHUB_STEP_SUMMARY
-            echo "📄 Docs-only change: lint, test, security and build jobs skipped. Commit Lint: ${COMMITLINT}" >> $GITHUB_STEP_SUMMARY
+            echo "📄 Docs-only change: lint, test and security jobs skipped. Commit Lint: ${COMMITLINT}, Docs Build: ${DOCS_BUILD}" >> $GITHUB_STEP_SUMMARY
             [[ "$COMMITLINT" == "success" ]] && exit 0 || exit 1
           fi
 
@@ -241,6 +295,7 @@ jobs:
           | 3️⃣ | 🔍 Type Check | ${TYPECHECK} |
           | 3️⃣ | 🛡️ Security | ${SECURITY} |
           | 3️⃣ | 🧪 Tests | ${TEST} |
+          | 🌐 | 🌐 Docs Build | ${DOCS_BUILD} |
 
           EOF
 
