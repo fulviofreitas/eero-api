@@ -91,6 +91,29 @@
     },
 
     // ==========================================================================
+    // 🌐 Docs site (npm): Auto-merge minor/patch updates
+    // ==========================================================================
+    // Merging deploys the site to production. The CI docs build must pass first.
+    {
+      matchManagers: ["npm"],
+      matchUpdateTypes: ["minor", "patch"],
+      description: "Docs site minor/patch updates (auto-merge)",
+      automerge: true,
+      automergeType: "pr",
+      automergeStrategy: "squash",
+    },
+    // Before 1.0, a minor release can contain breaking changes.
+    {
+      matchManagers: ["npm"],
+      matchUpdateTypes: ["minor"],
+      matchCurrentVersion: "/^0\\./",
+      description: "Docs site 0.x minor updates require manual review",
+      automerge: false,
+      labels: ["dependencies", "renovate"],
+      addLabels: ["needs-review"],
+    },
+
+    // ==========================================================================
     // 🔒 Python interpreter in workflows: hold at 3.14
     // ==========================================================================
     // The github-actions manager extracts `python-version:` inputs of
@@ -114,6 +137,8 @@
       matchUpdateTypes: ["major"],
       description: "Major updates require manual review",
       automerge: false,
+      // Replaces the default labels, so that majors never get "automerge"
+      labels: ["dependencies", "renovate"],
       addLabels: ["major-update", "needs-review"],
       reviewers: ["fulviofreitas"],
       commitMessagePrefix: "chore(deps-major):",
@@ -132,7 +157,8 @@
   // Vulnerability alerts configuration (top-level, not inside packageRules)
   vulnerabilityAlerts: {
     enabled: true,
-    labels: ["security", "critical", "automerge"],
-    automerge: true,
+    // These settings override packageRules. Leave automerge out, so that major
+    // security updates still wait for review; minor and patch ones auto-merge.
+    labels: ["security", "critical"],
   },
 }
